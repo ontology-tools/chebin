@@ -98,8 +98,7 @@
     {{- ',' if not loop.first and not loop.last else (' and' if loop.last and not loop.first else '') }} {{ count }} {{ hierarchy }} classes
     {%- endfor %}.
     {% endif %}
-    The correction was applied once, before pruning; pruning only changes which classes are shown.
-    The table lists the shown classes; the CSV download includes all tested classes.
+    The table lists the shown classes; the CSV download includes all tested classes, including the pruned ones.
 </p>
 {% endif %}
 <div class="table-wrapper">
