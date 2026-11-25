@@ -20,6 +20,9 @@ PARENT_MAP = "chebi_parent_map.json"
 CLASS_TO_ALL_ROLES_MAP = "class_to_all_roles_map.json"
 ROLES_TO_LEAVES_MAP = "roles_to_leaves_map.json"
 ID_TO_NAME_MAP = "chebi_id_to_name_map.json"
+#: Deprecated ChEBI ID -> the ID that replaced it. Optional: data folders built
+#: before it was added lack it, and the input report then just says "not found".
+REPLACED_BY_MAP = "chebi_replaced_by_map.json"
 
 #: Default restricted background: the broad Homo sapiens background (HMDB + LOTUS).
 #: Optional -- create_all_files only builds it when the HMDB XML is present.

@@ -29,6 +29,7 @@ from chebin.calculations.fishers_calculations import (
     write_enrichment_csv,
 )
 from chebin.calculations.log_utils import describe
+from chebin.calculations.input_report import report_inputs
 from chebin.calculations.pre_fishers_calculations import get_studyset_roles
 from chebin.calculations.multiple_test_corrections import (
     DEFAULT_CORRECTION_METHOD,
@@ -694,6 +695,13 @@ def run_narrow_background_enrichment_analysis(
         all_removed_nodes,
         pruned_G,
         correction_summary,
+        input_report=report_inputs(
+            studyset_list,
+            studyset_leaves,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+            removed_leaves_full_csv,
+        ),
     )
     if print_results:
         print_enrichment_results(results["enrichment_results"])
@@ -955,6 +963,13 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
         all_removed_nodes,
         G,
         correction_summary,
+        input_report=report_inputs(
+            studyset_list,
+            studyset_leaves,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+            removed_leaves_full_csv,
+        ),
     )
     if print_results:
         print_enrichment_results(results["enrichment_results"])

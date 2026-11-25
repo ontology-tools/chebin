@@ -37,6 +37,7 @@ from chebin.calculations.multiple_test_corrections import (
     apply_correction,
     correction_method_from_flags,
 )
+from chebin.calculations.input_report import report_inputs
 from chebin.calculations.pre_fishers_calculations import (
     count_removed_classes_for_class,
     count_removed_classes_for_roles,
@@ -1156,6 +1157,13 @@ def run_weighted_enrichment_analysis(
         all_removed_nodes,
         pruned_G,
         correction_summary,
+        input_report=report_inputs(
+            [normalize_id(cls) for cls in weights_dict],
+            studyset_leaves,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+            removed_leaves_csv,
+        ),
     )
     if print_results:
         print_enrichment_results(results["enrichment_results"])
@@ -1392,6 +1400,13 @@ def run_weighted_enrichment_analysis_plain_enrich_pruning_strategy(
         all_removed_nodes,
         G,
         correction_summary,
+        input_report=report_inputs(
+            [normalize_id(cls) for cls in weights_dict],
+            studyset_leaves,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+            removed_leaves_csv,
+        ),
     )
     if print_results:
         print_enrichment_results(results["enrichment_results"])
@@ -1638,6 +1653,13 @@ def run_weighted_narrow_background_enrichment_analysis(
         all_removed_nodes,
         pruned_G,
         correction_summary,
+        input_report=report_inputs(
+            [normalize_id(cls) for cls in weights_dict],
+            studyset_leaves,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+            removed_leaves_csv,
+        ),
     )
     if print_results:
         print_enrichment_results(results["enrichment_results"])
@@ -1886,6 +1908,13 @@ def run_weighted_narrow_background_enrichment_analysis_plain_enrich_pruning_stra
         all_removed_nodes,
         G,
         correction_summary,
+        input_report=report_inputs(
+            [normalize_id(cls) for cls in weights_dict],
+            studyset_leaves,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+            removed_leaves_csv,
+        ),
     )
     if print_results:
         print_enrichment_results(results["enrichment_results"])

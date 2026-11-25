@@ -790,6 +790,47 @@ def map_names_to_classes(chebi_ontology, output_json):
     print(f"Saved short-ID → name mapping to {output_json}")
 
 
+def map_replaced_classes(chebi_ontology, output_json):
+    """Map each deprecated ChEBI ID to the ID that replaced it, and save as JSON.
+
+    ChEBI keeps an entry's old (secondary) IDs as deprecated classes with a
+    "term replaced by" (IAO:0100001) link to the current entry, e.g.
+    CHEBI_1000 -> CHEBI_16713. Study sets taken from older datasets often still
+    use such IDs; this map lets the analysis tell the user which ID to use
+    instead. Streams the OWL file, so it doesn't hold the whole tree in memory.
+    """
+    rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    class_tag = "{http://www.w3.org/2002/07/owl#}Class"
+    deprecated_tag = "{http://www.w3.org/2002/07/owl#}deprecated"
+    replaced_by_tag = "{http://purl.obolibrary.org/obo/}IAO_0100001"
+    prefix = "http://purl.obolibrary.org/obo/"
+
+    def short(iri):
+        return iri.removeprefix(prefix)
+
+    replaced_by = {}
+    for _event, elem in ET.iterparse(chebi_ontology, events=("end",)):
+        if elem.tag != class_tag:
+            continue
+        iri = elem.attrib.get(f"{{{rdf}}}about")
+        deprecated = elem.find(deprecated_tag)
+        replacement = elem.find(replaced_by_tag)
+        if (
+            iri is not None
+            and deprecated is not None
+            and (deprecated.text or "").strip().lower() == "true"
+            and replacement is not None
+            and replacement.attrib.get(f"{{{rdf}}}resource")
+        ):
+            replaced_by[short(iri)] = short(replacement.attrib[f"{{{rdf}}}resource"])
+        elem.clear()
+
+    with open(output_json, "w") as f:
+        json.dump(replaced_by, f, indent=2)
+
+    print(f"Saved {len(replaced_by)} deprecated → replacement IDs to {output_json}")
+
+
 if __name__ == "__main__":
     task = "build_parent_map"  # Options: "remove_leaves_with_smiles", "save_removed_leaf_classes", "build_parent_map", "map_names_to_classes"
     print(f"Selected task: {task}")

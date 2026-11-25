@@ -280,6 +280,15 @@ Every `run_*` function returns a `results` dict with:
 - `correction`: the method and the number of tests per hierarchy, e.g.
   `{"method": "benjamini_hochberg", "n_tests": {"structure": 234, "role": 180}}`
 - `study_set` and `removed_nodes`
+- `input_summary`: how many inputs were submitted, linked and not linked, e.g.
+  `{"submitted": 20, "linked": 18, "not_linked": 2}`
+- `unlinked_inputs`: each input that could not be linked to a chemical structure
+  that can be analysed, with the reason, e.g.
+  `{"input": "CHEBI:35222", "name": "inhibitor", "reason": "role", ...}`. The
+  reasons are a role ID, an ID not found in ChEBI, an old ID that ChEBI has
+  replaced (`replaced_by` gives the current one), an ID with no chemical
+  structures under it, and, for a restricted background without expansion, an
+  input outside the background. These inputs used to be dropped silently.
 
 The CSV written by `csv_output_path` (and downloaded from the website) contains
 every tested class. It starts with two lines giving the correction method and

@@ -212,3 +212,28 @@ def test_junk_with_a_weight_is_reported_and_carries_no_weight(parse):
     assert studyset == []
     assert weights == {}
     assert diagnostics["unrecognised_entries"] == ["Xx99"]
+
+
+def test_every_entry_is_recorded_with_its_ids(parse):
+    _, _, diagnostics = parse("CHEBI:17079\nXx99\nCHEBI:35222 2.5")
+    assert diagnostics["submitted_entries"] == [
+        {"entry": "CHEBI:17079", "ids": ["CHEBI_17079"]},
+        {"entry": "Xx99", "ids": []},
+        {"entry": "CHEBI:35222", "ids": ["CHEBI_35222"]},
+    ]
+
+
+def test_entry_summary_counts_rejected_and_unlinked_entries(website_app):
+    submitted = [
+        {"entry": "CHEBI:17234", "ids": ["CHEBI_17234"]},
+        {"entry": "CHEBI:17234", "ids": ["CHEBI_17234"]},  # typed twice: counted once
+        {"entry": "Xx99", "ids": []},  # rejected before the analysis
+        {"entry": "CHEBI:35222", "ids": ["CHEBI_35222"]},  # dropped by the analysis
+        {"entry": "CCO", "ids": ["CHEBI_16236", "CHEBI_35222"]},  # one ID linked
+    ]
+    results = {"unlinked_inputs": [{"input": "CHEBI:35222"}]}
+    assert website_app.summarise_entries(submitted, results) == {
+        "submitted": 4,
+        "analysed": 2,
+        "not_analysed": 2,
+    }

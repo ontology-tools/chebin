@@ -18,6 +18,9 @@
 .grey {
     color: #6c757d;
 }
+.not-analysed p + p {
+    margin-top: 0.5rem;
+}
 </style>
 {% endblock %}
 
@@ -27,8 +30,20 @@
 <p>Removed classes are specified below the results table.</p>
 
 {% set too_general_excluded = too_general_parent_matches | default([]) | rejectattr('used') | list %}
-{% if unrecognised_entries or lookup_unreachable_entries or lookup_error_entries or too_general_excluded %}
-<div class="alert alert-warning" role="alert">
+{% set unlinked_inputs = results.get('unlinked_inputs') or [] %}
+{% if entry_summary %}
+{% set es = entry_summary %}
+<p>
+    {{ es.submitted }} entr{{ 'y' if es.submitted == 1 else 'ies' }} submitted:
+    {% if es.not_analysed == 0 %}
+    {{ 'it was' if es.submitted == 1 else 'all were' }} linked to ChEBI and analysed.
+    {% else %}
+    {{ es.analysed }} linked to ChEBI and analysed, {{ es.not_analysed }} not analysed (see below).
+    {% endif %}
+</p>
+{% endif %}
+{% if unrecognised_entries or lookup_unreachable_entries or lookup_error_entries or too_general_excluded or unresolved_smiles or unlinked_inputs %}
+<div class="alert alert-warning not-analysed" role="alert">
     <h4 class="alert-heading">Not everything you submitted was analysed</h4>
     {% if unrecognised_entries %}
     {% set n = unrecognised_entries | length %}
@@ -40,9 +55,29 @@
         underneath the results table to check for typos.
     </p>
     {% endif %}
+    {% if unlinked_inputs %}
+    {% set n = unlinked_inputs | length %}
+    <p class="mb-0">
+        {{ n }} ChEBI ID{{ '' if n == 1 else 's' }} could not be linked to any chemical
+        structure that can be analysed (for example a role, an old ID or an ID that
+        does not exist), so {{ 'it was' if n == 1 else 'they were' }} left out of the
+        results below. See
+        <a href="#unlinked-inputs" class="alert-link">ChEBI IDs not analysed</a>
+        underneath the results table for the reason for each.
+    </p>
+    {% endif %}
+    {% if unresolved_smiles %}
+    {% set n = unresolved_smiles | length %}
+    <p class="mb-0">
+        {{ n }} structure{{ '' if n == 1 else 's' }} had no ChEBI entry{{ ' or predicted parent classes' if smiles_option == 'use_parents' else '' }},
+        so {{ 'it was' if n == 1 else 'they were' }} left out of the results below. See
+        <a href="#unresolved-structures" class="alert-link">the list underneath the
+        results table</a>.
+    </p>
+    {% endif %}
     {% if lookup_unreachable_entries %}
     {% set n = lookup_unreachable_entries | length %}
-    <p class="mb-0 {{ 'mt-2' if unrecognised_entries }}">
+    <p class="mb-0">
         {{ n }} structure{{ '' if n == 1 else 's' }} could not be looked up because the
         Chebifier service did not respond, so the results may be incomplete. See
         <a href="#lookup-unreachable" class="alert-link">the list underneath the
@@ -52,7 +87,7 @@
     {% endif %}
     {% if lookup_error_entries %}
     {% set n = lookup_error_entries | length %}
-    <p class="mb-0 {{ 'mt-2' if unrecognised_entries or lookup_unreachable_entries }}">
+    <p class="mb-0">
         {{ n }} structure{{ '' if n == 1 else 's' }} could not be looked up because the
         Chebifier service returned an error, so the results may be incomplete. See
         <a href="#lookup-error" class="alert-link">the list underneath the results
@@ -62,7 +97,7 @@
     {% endif %}
     {% if too_general_excluded %}
     {% set n = too_general_excluded | length %}
-    <p class="mb-0 {{ 'mt-2' if unrecognised_entries or lookup_unreachable_entries or lookup_error_entries }}">
+    <p class="mb-0">
         {{ n }} structure{{ '' if n == 1 else 's' }} had no ChEBI entry, and every parent
         class predicted for {{ 'it' if n == 1 else 'them' }} was too general to use, so
         {{ 'it was' if n == 1 else 'they were' }} left out of the results below. See
@@ -169,6 +204,14 @@
 {% endfor %}
 </ul>
 {% endif %}
+{% if unlinked_inputs %}
+<p class="muted-log" id="unlinked-inputs"><strong>ChEBI IDs not analysed</strong> (in the study set, but not linked to any chemical structure that can be analysed):</p>
+<ul class="muted-log" style="margin-left: 20px;">
+{% for item in unlinked_inputs %}
+    <li>{{ item.input }}{% if item.name %} ({{ item.name }}){% endif %}: {{ item.message }}</li>
+{% endfor %}
+</ul>
+{% endif %}
 {% if unrecognised_entries %}
 <p class="muted-log" id="unrecognised-entries"><strong>Unrecognised entries</strong> (not a valid ChEBI ID, SMILES or InChI — please check for typos):</p>
 <ul class="muted-log" style="margin-left: 20px;">
@@ -194,7 +237,7 @@
 </ul>
 {% endif %}
 {% if unresolved_smiles and smiles_option == 'use_parents' %}
-<p class="muted-log"><strong>Unresolved SMILES or InChI</strong> (valid structure, but no ChEBI entry or predicted parents found):</p>
+<p class="muted-log" id="unresolved-structures"><strong>Unresolved SMILES or InChI</strong> (valid structure, but no ChEBI entry or predicted parents found):</p>
 <ul class="muted-log" style="margin-left: 20px;">
 {% for smiles in unresolved_smiles %}
     <li>{{ smiles }}</li>
@@ -202,7 +245,7 @@
 </ul>
 {% endif %}
 {% if unresolved_smiles and smiles_option == 'exclude' %}
-<p class="muted-log"><strong>Excluded SMILES or InChI</strong> (valid structure, but no ChEBI entry — not included in analysis):</p>
+<p class="muted-log" id="unresolved-structures"><strong>Excluded SMILES or InChI</strong> (valid structure, but no ChEBI entry — not included in analysis):</p>
 <ul class="muted-log" style="margin-left: 20px;">
 {% for smiles in unresolved_smiles %}
     <li>{{ smiles }}</li>

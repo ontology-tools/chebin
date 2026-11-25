@@ -191,6 +191,9 @@ def parse_studyset(studyset: str):
     lookup_error_entries = []
     # Structures whose predicted parents were (partly) too general to expand.
     too_general_parent_matches = []
+    # Every submitted entry with the ChEBI IDs it resolved to (none if it was
+    # rejected), so the results page can count how many were analysed.
+    submitted_entries = []
 
     def diagnostics():
         return {
@@ -200,6 +203,7 @@ def parse_studyset(studyset: str):
             "lookup_unreachable_entries": lookup_unreachable_entries,
             "lookup_error_entries": lookup_error_entries,
             "too_general_parent_matches": too_general_parent_matches,
+            "submitted_entries": submitted_entries,
         }
 
     if not studyset:
@@ -299,34 +303,52 @@ def parse_studyset(studyset: str):
             # overlapping classes propagate weights to a shared leaf.
             if is_smiles(parts[0]):
                 # Apply the same weight to all resulting ChEBI IDs
-                for chebi_id in resolve_structure(parts[0]):
-                    class_id = normalize_id(chebi_id)
-                    studyset_list.append(class_id)
-                    weights_dict[class_id] = max(
-                        weight,
-                        weights_dict.get(class_id, weight),
-                    )
+                class_ids = [normalize_id(cid) for cid in resolve_structure(parts[0])]
             else:
                 class_id = resolve_identifier(parts[0])
-                if class_id is not None:
-                    studyset_list.append(class_id)
-                    weights_dict[class_id] = max(
-                        weight,
-                        weights_dict.get(class_id, weight),
-                    )
+                class_ids = [class_id] if class_id is not None else []
+            submitted_entries.append({"entry": parts[0], "ids": class_ids})
+            for class_id in class_ids:
+                studyset_list.append(class_id)
+                weights_dict[class_id] = max(
+                    weight,
+                    weights_dict.get(class_id, weight),
+                )
             continue
 
         # Fallback: treat all parts as IDs without weights
         for part in parts:
             if is_smiles(part):
-                for chebi_id in resolve_structure(part):
-                    studyset_list.append(normalize_id(chebi_id))
+                class_ids = [normalize_id(cid) for cid in resolve_structure(part)]
             else:
                 class_id = resolve_identifier(part)
-                if class_id is not None:
-                    studyset_list.append(class_id)
+                class_ids = [class_id] if class_id is not None else []
+            submitted_entries.append({"entry": part, "ids": class_ids})
+            studyset_list.extend(class_ids)
 
     return studyset_list, weights_dict, diagnostics()
+
+
+def summarise_entries(submitted_entries, results):
+    """Count the submitted entries that were and weren't analysed.
+
+    An entry (a ChEBI ID, SMILES or InChI as typed) is analysed if at least one
+    ChEBI ID it resolved to was linked to an analysed leaf. It isn't if it was
+    rejected before the analysis (no IDs), or if every ID it resolved to is in
+    the analysis' unlinked_inputs (see chebin.calculations.input_report).
+    """
+    unlinked = {item["input"] for item in results.get("unlinked_inputs", [])}
+    unique = {item["entry"]: item["ids"] for item in submitted_entries}
+    analysed = sum(
+        1
+        for ids in unique.values()
+        if any(to_chebi_curie(cid) not in unlinked for cid in ids)
+    )
+    return {
+        "submitted": len(unique),
+        "analysed": analysed,
+        "not_analysed": len(unique) - analysed,
+    }
 
 
 def map_p_value_correction_method(method_name):
@@ -452,6 +474,10 @@ def run_analysis():
             return render_template(
                 "results.html",
                 results=results,
+                entry_summary=summarise_entries(
+                    smiles_diagnostics["submitted_entries"],
+                    results,
+                ),
                 graph_json_file=graph_json_file,
                 **smiles_diagnostics,
                 smiles_option=session.get("smiles_option"),
@@ -500,6 +526,10 @@ def run_analysis():
             return render_template(
                 "results.html",
                 results=results,
+                entry_summary=summarise_entries(
+                    smiles_diagnostics["submitted_entries"],
+                    results,
+                ),
                 graph_json_file=graph_json_file,
                 **smiles_diagnostics,
                 smiles_option=session.get("smiles_option"),
@@ -622,6 +652,10 @@ def run_analysis():
     return render_template(
         "results.html",
         results=results,
+        entry_summary=summarise_entries(
+            smiles_diagnostics["submitted_entries"],
+            results,
+        ),
         graph_json_file=graph_json_file,
         **smiles_diagnostics,
         smiles_option=session.get("smiles_option"),

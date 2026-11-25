@@ -24,6 +24,19 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   p-value first. This applies to the results table (which now also has a
   Hierarchy column), both CSV exports and the `enrichment_results` and
   `all_tested_results` dicts.
+- Every analysis reports how many inputs were submitted, linked and not linked
+  (`input_summary`), and why each unlinked input was left out
+  (`unlinked_inputs`): a role ID, an ID not found in ChEBI, an old ID ChEBI has
+  replaced (naming the current ID), an ID with no chemical structures under it,
+  or an input outside a restricted background with expansion switched off. The
+  results page shows the count for every run ("20 entries submitted: 18 linked
+  to ChEBI and analysed, 2 not analysed") and lists these inputs with their
+  reasons. Structures without a ChEBI entry are now also named in the "Not
+  everything you submitted was analysed" box, not only at the bottom of the
+  page.
+- `create_all_files` writes `chebi_replaced_by_map.json`, mapping old ChEBI IDs
+  to their replacements. Data folders without it still work; old IDs are then
+  reported as not found.
 - The results page states the correction method and how many structure and role
   classes it was applied over.
 - The plain enrichment strategy functions take `correction_method`
@@ -43,6 +56,9 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- ChEBI IDs that yield no chemical structure to analyse (roles, IDs that don't
+  exist, old IDs) were dropped without any message, so a run could silently
+  analyse fewer inputs than were submitted. They are now reported.
 - The plain enrichment strategy ignored the chosen correction method and always
   applied Benjamini-Hochberg. It now uses the chosen method.
 - The plain enrichment strategy for the weighted, narrow-background and weighted

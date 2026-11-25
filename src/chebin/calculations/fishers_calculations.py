@@ -8,6 +8,7 @@ from scipy.stats import fisher_exact
 
 from chebin.calculations.chebi_ids import CHEBI_IRI_PREFIX, to_chebi_iri
 from chebin.calculations.data_files import load_data_files
+from chebin.calculations.input_report import report_inputs
 from chebin.calculations.log_utils import describe
 from chebin.calculations.multiple_test_corrections import (
     CORRECTION_METHOD_LABELS,
@@ -472,6 +473,7 @@ def package_results(
     all_removed_nodes,
     graph,
     correction_summary,
+    input_report=None,
 ):
     """Build the results dict returned by every run_* function.
 
@@ -522,6 +524,9 @@ def package_results(
         "enrichment_results": shown,
         "all_tested_results": all_tested,
         "correction": correction_summary,
+        # How many inputs were submitted and linked, and why any were not
+        # (see chebin.calculations.input_report.report_inputs).
+        **(input_report or {}),
     }
 
 
@@ -727,6 +732,13 @@ def run_enrichment_analysis(
         all_removed_nodes,
         pruned_G,
         correction_summary,
+        input_report=report_inputs(
+            studyset_list,
+            studyset_leaves,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+            removed_leaves_csv,
+        ),
     )
     if print_results:
         print_enrichment_results(results["enrichment_results"])
@@ -967,6 +979,13 @@ def run_enrichment_analysis_plain_enrich_pruning_strategy(
         all_removed_nodes,
         G,
         correction_summary,
+        input_report=report_inputs(
+            studyset_list,
+            studyset_leaves,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+            removed_leaves_csv,
+        ),
     )
     if print_results:
         print_enrichment_results(results["enrichment_results"])

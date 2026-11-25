@@ -99,6 +99,14 @@ Run task *"map_names_to_classes"* to build:
 - `data/chebi_id_to_name_map.json`, which maps short CHEBI IDs (e.g.
   `CHEBI_111`) to their names.
 
+`create_all_files` then runs `map_replaced_classes` to build:
+
+- `data/chebi_replaced_by_map.json`, which maps each deprecated (old) ChEBI ID
+  to the ID that replaced it (e.g. `CHEBI_1000` → `CHEBI_16713`), taken from the
+  "term replaced by" annotations in the OWL file. The analyses use it to tell
+  users which ID to use instead of an old one. It is optional: without it, an
+  old ID is reported as "not found in ChEBI".
+
 ## 2.5 Save maps connected to the roles of the classes
 
 Maps that include the roles of the classes are needed for some enrichment

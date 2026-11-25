@@ -32,6 +32,17 @@ def get_structural_leaf_ids(removed_classes_csv: str) -> set[str]:
     return _structural_leaf_ids_cache[removed_classes_csv]
 
 
+_all_leaf_ids_cache = {}
+
+
+def get_all_leaf_ids(removed_classes_csv: str) -> set[str]:
+    """Return every leaf class IRI, whatever its Classification (cached per file)."""
+    if removed_classes_csv not in _all_leaf_ids_cache:
+        removed_classes = pd.read_csv(removed_classes_csv, usecols=["IRI"])
+        _all_leaf_ids_cache[removed_classes_csv] = set(removed_classes["IRI"])
+    return _all_leaf_ids_cache[removed_classes_csv]
+
+
 def count_removed_leaves(removed_classes_csv: str) -> int:
     return len(get_structural_leaf_ids(removed_classes_csv))
 

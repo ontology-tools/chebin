@@ -1,0 +1,165 @@
+"""Inputs that can't be linked to an analysed leaf are counted and explained.
+
+They used to be dropped silently: a role ID, an ID that doesn't exist or an old
+ID ChEBI has replaced ran as if it had never been submitted.
+"""
+
+import contextlib
+import io
+import os
+
+import pytest
+
+from chebin.calculations.data_files import REPLACED_BY_MAP
+from chebin.config import data_path
+
+needs_data = pytest.mark.skipif(
+    not os.path.exists(data_path("class_to_leaf_descendants_map.json")),
+    reason="needs the generated ChEBI data folder",
+)
+needs_replaced_by_map = pytest.mark.skipif(
+    not os.path.exists(data_path(REPLACED_BY_MAP)),
+    reason="needs the replaced-by map in the data folder",
+)
+needs_human_background = pytest.mark.skipif(
+    not os.path.exists(data_path("human_entities_leaves.json")),
+    reason="needs the human background data file",
+)
+
+GLUCOSE = "CHEBI:17234"
+INHIBITOR = "CHEBI:35222"  # a role
+ROLE_ROOT = "CHEBI:50906"  # "role" itself
+MISSING = "CHEBI:99999999"
+OLD_ID = "CHEBI:1000"  # replaced by CHEBI:16713
+
+
+def _quiet(func, *args, **kwargs):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return func(*args, **kwargs)
+
+
+def _reasons(results):
+    return {item["input"]: item["reason"] for item in results["unlinked_inputs"]}
+
+
+@needs_data
+class TestFisher:
+    def test_all_linked(self):
+        from chebin.calculations.fishers_calculations import run_enrichment_analysis
+
+        results, _ = _quiet(run_enrichment_analysis, [GLUCOSE, "CHEBI:15422"])
+        assert results["input_summary"] == {
+            "submitted": 2,
+            "linked": 2,
+            "not_linked": 0,
+        }
+        assert results["unlinked_inputs"] == []
+
+    def test_unlinked_inputs_are_reported_with_a_reason(self):
+        from chebin.calculations.fishers_calculations import run_enrichment_analysis
+
+        inputs = [GLUCOSE, INHIBITOR, ROLE_ROOT, MISSING, GLUCOSE]
+        results, _ = _quiet(run_enrichment_analysis, inputs)
+        assert results["input_summary"] == {
+            "submitted": 4,
+            "linked": 1,
+            "not_linked": 3,
+        }
+        assert _reasons(results) == {
+            INHIBITOR: "role",
+            ROLE_ROOT: "role",
+            MISSING: "not_in_chebi",
+        }
+        inhibitor = next(
+            i for i in results["unlinked_inputs"] if i["input"] == INHIBITOR
+        )
+        assert inhibitor["name"] == "inhibitor"
+        assert "role" in inhibitor["message"]
+
+    @needs_replaced_by_map
+    def test_old_id_names_its_replacement(self):
+        from chebin.calculations.fishers_calculations import run_enrichment_analysis
+
+        results, _ = _quiet(run_enrichment_analysis, [GLUCOSE, OLD_ID])
+        [old] = results["unlinked_inputs"]
+        assert old["reason"] == "replaced"
+        assert old["replaced_by"] == "CHEBI:16713"
+        assert "CHEBI:16713" in old["message"]
+
+    def test_plain_strategy_reports_too(self):
+        from chebin.calculations.fishers_calculations import (
+            run_enrichment_analysis_plain_enrich_pruning_strategy,
+        )
+
+        results, _ = _quiet(
+            run_enrichment_analysis_plain_enrich_pruning_strategy,
+            [GLUCOSE, INHIBITOR],
+        )
+        assert _reasons(results) == {INHIBITOR: "role"}
+
+
+@needs_data
+def test_weighted_reports_unlinked_inputs():
+    from chebin.calculations.weighted_calculations import (
+        run_weighted_enrichment_analysis,
+    )
+
+    results, _ = _quiet(
+        run_weighted_enrichment_analysis,
+        {GLUCOSE: 2.0, "CHEBI:15422": 1.0, MISSING: 1.0},
+    )
+    assert results["input_summary"]["not_linked"] == 1
+    assert _reasons(results) == {MISSING: "not_in_chebi"}
+
+
+@needs_data
+@needs_human_background
+def test_narrow_without_expansion_reports_inputs_outside_the_background():
+    from chebin.preparing_data.wikidata.narrow_background_fishers import (
+        run_narrow_background_enrichment_analysis,
+    )
+
+    # A 13C-labelled glucose: a ChEBI leaf, but not in the human background.
+    labelled = "CHEBI:134625"
+    results = _quiet(
+        run_narrow_background_enrichment_analysis,
+        [GLUCOSE, labelled, INHIBITOR],
+        narrow_background_leaves_json="human",
+        expand_background=False,
+    )[0]
+    assert _reasons(results) == {
+        labelled: "outside_background",
+        INHIBITOR: "role",
+    }
+
+
+def test_replaced_by_map_is_read_from_the_owl(tmp_path):
+    import json
+
+    from chebin.preparing_data.pruning_smiles import map_replaced_classes
+
+    owl = tmp_path / "mini.owl"
+    owl.write_text(
+        """<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:owl="http://www.w3.org/2002/07/owl#"
+         xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+         xmlns:obo="http://purl.obolibrary.org/obo/">
+    <owl:Class rdf:about="http://purl.obolibrary.org/obo/CHEBI_1000">
+        <obo:IAO_0100001 rdf:resource="http://purl.obolibrary.org/obo/CHEBI_16713"/>
+        <owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>
+    </owl:Class>
+    <owl:Class rdf:about="http://purl.obolibrary.org/obo/CHEBI_5">
+        <owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>
+    </owl:Class>
+    <owl:Class rdf:about="http://purl.obolibrary.org/obo/CHEBI_16713">
+        <rdfs:label>2-aminopteridine-4,7-diol</rdfs:label>
+    </owl:Class>
+</rdf:RDF>
+""",
+    )
+    out = tmp_path / "replaced.json"
+    with contextlib.redirect_stdout(io.StringIO()):
+        map_replaced_classes(str(owl), str(out))
+    # Only deprecated classes with a replacement are mapped.
+    assert json.loads(out.read_text()) == {"CHEBI_1000": "CHEBI_16713"}

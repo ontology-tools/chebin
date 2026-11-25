@@ -29,6 +29,7 @@ from chebin.preparing_data.pruning_smiles import (
     build_parent_map,
     find_leaf_classes_with_smiles_and_deprecated,
     map_names_to_classes,
+    map_replaced_classes,
     save_leaf_classes_with_smiles,
 )
 from chebin.preparing_data.pruning_split_up_structure import (
@@ -397,6 +398,7 @@ def create_all_files(data_folder="data"):
     roles_to_all_leaves_json = f"{data_folder}/roles_to_leaves_map.json"  # output file for roles to all leaves map
     class_to_all_roles_json = f"{data_folder}/class_to_all_roles_map.json"  # output file for class to all roles map
     id_to_name_map_json = f"{data_folder}/chebi_id_to_name_map.json"
+    replaced_by_map_json = f"{data_folder}/chebi_replaced_by_map.json"
 
     leaf_to_ancestors_file = (
         f"{data_folder}/removed_leaf_classes_to_ALL_parents_map.json"
@@ -456,6 +458,16 @@ def create_all_files(data_folder="data"):
         map_names_to_classes,
         chebi_file,
         id_to_name_map_json,
+    )
+
+    ### Map deprecated (old) ChEBI IDs to the IDs that replaced them, so study sets
+    ### that use an old ID can be told which one to use instead.
+    _run_stage(
+        "map_replaced_classes",
+        stage_timings,
+        map_replaced_classes,
+        chebi_file,
+        replaced_by_map_json,
     )
 
     ### Map all classes to their direct "has_role" connections and save as JSON,
