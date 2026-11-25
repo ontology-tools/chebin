@@ -104,10 +104,11 @@
 {% endif %}
 <div class="table-wrapper">
 <table cellpadding="10" cellspacing="0" class="table table-striped table-bordered results-table mb-0">
-    <caption class="visually-hidden">Enrichment analysis results ordered by p-value</caption>
+    <caption class="visually-hidden">Enrichment analysis results: structure classes, then roles, each ordered by p-value</caption>
     <thead>
         <tr>
             <th>Class</th>
+            <th>Hierarchy</th>
             <th>Raw p-value</th>
             <th>Corr. p-value</th>
         </tr>
@@ -116,6 +117,7 @@
         {% for item in results.enrichment_results.values() %}
         <tr>
             <td>{{ item.class }}</td>
+            <td>{{ item.get('hierarchy', '') }}</td>
             <td>{{ "%.4e"|format(item.p_value) }}</td>
             <td>
                 {% if item.get('p_value_corrected') is not none %}

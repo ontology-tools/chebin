@@ -489,9 +489,24 @@ def package_results(
                 "shown_in_graph"),
             "correction": {"method": ..., "n_tests": {hierarchy: count}}.
     """
+
+    # Structure classes first, then roles; within each, the lowest p-value
+    # first. The corrected p-values rise with the raw ones within a hierarchy,
+    # so sorting on the raw value orders both. The results table and both CSV
+    # exports follow this order.
+    def sort_key(item):
+        cls, vals = item
+        hierarchy = vals.get("hierarchy", "structure")
+        rank = (
+            _HIERARCHY_ORDER.index(hierarchy)
+            if hierarchy in _HIERARCHY_ORDER
+            else len(_HIERARCHY_ORDER)
+        )
+        return (rank, hierarchy, vals.get("p_value", 1.0), id_to_name(cls))
+
     all_tested = {}
     shown = {}
-    for cls, vals in enrichment_results.items():
+    for cls, vals in sorted(enrichment_results.items(), key=sort_key):
         is_shown = cls not in all_removed_nodes and graph.has_node(cls)
         vals["chebi_id"] = cls.rsplit("/", 1)[-1].replace("_", ":")
         vals["name"] = id_to_plain_name(cls)

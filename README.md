@@ -292,9 +292,10 @@ hierarchy:
 name,chebi_id,hierarchy,p_value,p_value_corrected,shown_in_graph
 ```
 
-The website download uses the same layout with readable column titles. Read the
-file with `pandas.read_csv(path, comment="#")`, or skip the lines starting with
-`#`.
+Rows are sorted with structure classes first, then roles, each with the lowest
+p-value first. The website download uses the same layout with readable column
+titles. Read the file with `pandas.read_csv(path, comment="#")`, or skip the
+lines starting with `#`.
 
 ### Visualisation
 

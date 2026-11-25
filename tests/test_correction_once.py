@@ -163,6 +163,24 @@ class TestPackageResults:
         assert packaged["all_tested_results"]["100"]["chebi_id"] == "CHEBI:100"
         assert packaged["correction"]["n_tests"] == {"structure": 2, "role": 1}
 
+    @pytest.mark.parametrize("method", ["benjamini_hochberg", "bonferroni"])
+    def test_sorted_structure_then_role_lowest_p_first(self, method):
+        results, summary = apply_correction(
+            _results([0.5, 0.001, 0.03, 0.2], [0.9, 0.0004, 0.04]),
+            method,
+        )
+        packaged = package_results([], results, set(), nx.DiGraph(), summary)
+        rows = list(packaged["all_tested_results"].values())
+        assert [r["hierarchy"] for r in rows] == ["structure"] * 4 + ["role"] * 3
+        for hierarchy in ("structure", "role"):
+            raw = [r["p_value"] for r in rows if r["hierarchy"] == hierarchy]
+            corrected = [
+                r["p_value_corrected"] for r in rows if r["hierarchy"] == hierarchy
+            ]
+            assert raw == sorted(raw)
+            # Sorting on the raw p-value orders the corrected ones too.
+            assert corrected == sorted(corrected)
+
     def test_csv_has_all_tested_classes_and_columns(self, monkeypatch, tmp_path):
         monkeypatch.setattr(
             "chebin.calculations.fishers_calculations.id_to_name",
@@ -263,6 +281,20 @@ def _assert_same_corrected(a, b):
     assert a["correction"] == b["correction"]
 
 
+def _assert_sorted(results):
+    for key in ("all_tested_results", "enrichment_results"):
+        rows = list(results[key].values())
+        order = {"structure": 0, "role": 1}
+        assert [order[r["hierarchy"]] for r in rows] == sorted(
+            order[r["hierarchy"]] for r in rows
+        )
+        for hierarchy in order:
+            corrected = [
+                r["p_value_corrected"] for r in rows if r["hierarchy"] == hierarchy
+            ]
+            assert corrected == sorted(corrected), (key, hierarchy)
+
+
 def _assert_shown_is_subset(results):
     shown = set(results["enrichment_results"])
     assert shown <= set(results["all_tested_results"])
@@ -294,6 +326,7 @@ class TestFisherPruningInvariance:
         _assert_same_corrected(base, plain)
         for results in (base, pruned, plain):
             _assert_shown_is_subset(results)
+            _assert_sorted(results)
         # Pruning hides classes, it doesn't drop them from the tested set.
         assert len(pruned["enrichment_results"]) < len(pruned["all_tested_results"])
         assert set(base["correction"]["n_tests"]) == {"structure", "role"}

@@ -20,6 +20,10 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   correction method and the number of tests per hierarchy, so it records exactly
   what was corrected for. The name column now holds the name only, since the ID
   has its own column; read the file with `pandas.read_csv(path, comment="#")`.
+- Results are sorted: structure classes first, then roles, each with the lowest
+  p-value first. This applies to the results table (which now also has a
+  Hierarchy column), both CSV exports and the `enrichment_results` and
+  `all_tested_results` dicts.
 - The results page states the correction method and how many structure and role
   classes it was applied over.
 - The plain enrichment strategy functions take `correction_method`
