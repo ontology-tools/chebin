@@ -217,9 +217,30 @@ def test_junk_with_a_weight_is_reported_and_carries_no_weight(parse):
 def test_every_entry_is_recorded_with_its_ids(parse):
     _, _, diagnostics = parse("CHEBI:17079\nXx99\nCHEBI:35222 2.5")
     assert diagnostics["submitted_entries"] == [
-        {"entry": "CHEBI:17079", "ids": ["CHEBI_17079"]},
-        {"entry": "Xx99", "ids": []},
-        {"entry": "CHEBI:35222", "ids": ["CHEBI_35222"]},
+        {"entry": "CHEBI:17079", "ids": ["CHEBI_17079"], "linked_via": "id"},
+        {"entry": "Xx99", "ids": [], "linked_via": None},
+        {"entry": "CHEBI:35222", "ids": ["CHEBI_35222"], "linked_via": "id"},
+    ]
+
+
+def test_structures_linked_through_predicted_parents_are_marked(
+    website_app,
+    monkeypatch,
+):
+    def fake_convert(entry, use_parents=False, return_match_type=False):
+        if entry == "CCO":
+            return (["CHEBI:16236"], True, None, None, [], "exact")
+        return (["CHEBI:25810"], True, None, None, [], "predicted_parents")
+
+    monkeypatch.setattr(website_app, "convert_smiles_to_chebi", fake_convert)
+    with website_app.app.test_request_context():
+        from flask import session
+
+        session["smiles_option"] = "use_parents"
+        _, _, diagnostics = website_app.parse_studyset("CCO\nCC(=O)OC1CCCCC1")
+    assert [e["linked_via"] for e in diagnostics["submitted_entries"]] == [
+        "exact",
+        "predicted_parents",
     ]
 
 
@@ -236,4 +257,18 @@ def test_entry_summary_counts_rejected_and_unlinked_entries(website_app):
         "submitted": 4,
         "analysed": 2,
         "not_analysed": 2,
+        "via_predicted_parents": 0,
     }
+
+
+def test_entry_summary_counts_predicted_parent_links(website_app):
+    submitted = [
+        {"entry": "CCO", "ids": ["CHEBI_16236"], "linked_via": "exact"},
+        {"entry": "C1", "ids": ["CHEBI_25810"], "linked_via": "predicted_parents"},
+        # Linked through predicted parents, but none of them could be analysed.
+        {"entry": "C2", "ids": ["CHEBI_35222"], "linked_via": "predicted_parents"},
+    ]
+    results = {"unlinked_inputs": [{"input": "CHEBI:35222"}]}
+    summary = website_app.summarise_entries(submitted, results)
+    assert summary["analysed"] == 2
+    assert summary["via_predicted_parents"] == 1

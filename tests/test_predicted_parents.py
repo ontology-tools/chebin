@@ -93,3 +93,40 @@ def test_lookup_reports_a_structure_whose_parents_are_all_too_general(monkeypatc
     assert was_resolved is False
     assert failure_reason == "parents_too_general"
     assert too_general == ["CHEBI:4"]
+
+
+def test_match_type_says_the_structure_was_linked_through_predicted_parents(
+    monkeypatch,
+):
+    _stub_chebifier(monkeypatch, ["2", "3"])
+    *_, match_type = smiles_lookup.convert_smiles_to_chebi(
+        VALID_REMOTE_SMILES,
+        use_parents=True,
+        return_match_type=True,
+    )
+    assert match_type == "predicted_parents"
+
+
+def test_match_type_is_none_when_nothing_was_linked(monkeypatch):
+    _stub_chebifier(monkeypatch, ["4"])  # only a too-general parent
+    result = smiles_lookup.convert_smiles_to_chebi(
+        VALID_REMOTE_SMILES,
+        use_parents=True,
+        return_match_type=True,
+    )
+    assert len(result) == 6
+    assert result[1] is False
+    assert result[-1] is None
+
+
+def test_match_type_is_exact_for_a_chebi_lookup_hit(monkeypatch):
+    def post(url, payload, label):
+        return {"models": {"ChEBI Lookup": {"chebi_ids": ["16236"]}}}, None
+
+    monkeypatch.setattr(smiles_lookup, "_post_chebifier_json", post)
+    *_, match_type = smiles_lookup.convert_smiles_to_chebi(
+        VALID_REMOTE_SMILES,
+        use_parents=True,
+        return_match_type=True,
+    )
+    assert match_type == "exact"

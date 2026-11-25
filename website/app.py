@@ -238,6 +238,9 @@ def parse_studyset(studyset: str):
         )
 
     use_parents = session.get("smiles_option") == "use_parents"
+    # How the last structure resolve_structure handled was linked ("exact",
+    # "predicted_parents" or None), so its entry can record it.
+    last_match_type = [None]
 
     def resolve_structure(entry):
         """Resolve one SMILES/InChI entry, recording why it failed if it did.
@@ -245,9 +248,19 @@ def parse_studyset(studyset: str):
         An entry RDKit can't read is a typo rather than a gap in ChEBI, so it is
         reported separately from a valid structure ChEBI simply doesn't have.
         """
-        chebi_ids, was_resolved, ambiguous_match, failure_reason, too_general = (
-            convert_smiles_to_chebi(entry, use_parents=use_parents)
+        (
+            chebi_ids,
+            was_resolved,
+            ambiguous_match,
+            failure_reason,
+            too_general,
+            match_type,
+        ) = convert_smiles_to_chebi(
+            entry,
+            use_parents=use_parents,
+            return_match_type=True,
         )
+        last_match_type[0] = match_type
         if too_general:
             too_general_parent_matches.append(
                 {
@@ -304,10 +317,14 @@ def parse_studyset(studyset: str):
             if is_smiles(parts[0]):
                 # Apply the same weight to all resulting ChEBI IDs
                 class_ids = [normalize_id(cid) for cid in resolve_structure(parts[0])]
+                linked_via = last_match_type[0]
             else:
                 class_id = resolve_identifier(parts[0])
                 class_ids = [class_id] if class_id is not None else []
-            submitted_entries.append({"entry": parts[0], "ids": class_ids})
+                linked_via = "id" if class_ids else None
+            submitted_entries.append(
+                {"entry": parts[0], "ids": class_ids, "linked_via": linked_via},
+            )
             for class_id in class_ids:
                 studyset_list.append(class_id)
                 weights_dict[class_id] = max(
@@ -320,10 +337,14 @@ def parse_studyset(studyset: str):
         for part in parts:
             if is_smiles(part):
                 class_ids = [normalize_id(cid) for cid in resolve_structure(part)]
+                linked_via = last_match_type[0]
             else:
                 class_id = resolve_identifier(part)
                 class_ids = [class_id] if class_id is not None else []
-            submitted_entries.append({"entry": part, "ids": class_ids})
+                linked_via = "id" if class_ids else None
+            submitted_entries.append(
+                {"entry": part, "ids": class_ids, "linked_via": linked_via},
+            )
             studyset_list.extend(class_ids)
 
     return studyset_list, weights_dict, diagnostics()
@@ -338,16 +359,21 @@ def summarise_entries(submitted_entries, results):
     the analysis' unlinked_inputs (see chebin.calculations.input_report).
     """
     unlinked = {item["input"] for item in results.get("unlinked_inputs", [])}
-    unique = {item["entry"]: item["ids"] for item in submitted_entries}
-    analysed = sum(
-        1
-        for ids in unique.values()
-        if any(to_chebi_curie(cid) not in unlinked for cid in ids)
-    )
+    unique = {item["entry"]: item for item in submitted_entries}
+    analysed = [
+        item
+        for item in unique.values()
+        if any(to_chebi_curie(cid) not in unlinked for cid in item["ids"])
+    ]
     return {
         "submitted": len(unique),
-        "analysed": analysed,
-        "not_analysed": len(unique) - analysed,
+        "analysed": len(analysed),
+        "not_analysed": len(unique) - len(analysed),
+        # Structures without a ChEBI entry of their own, analysed through the
+        # parent classes Chebifier predicted for them.
+        "via_predicted_parents": sum(
+            1 for item in analysed if item.get("linked_via") == "predicted_parents"
+        ),
     }
 
 

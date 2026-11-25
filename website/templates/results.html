@@ -35,10 +35,12 @@
 {% set es = entry_summary %}
 <p>
     {{ es.submitted }} entr{{ 'y' if es.submitted == 1 else 'ies' }} submitted:
+    {% set vp = es.get('via_predicted_parents', 0) %}
+    {% set via_parents_note %}{% if vp %} ({{ '' if es.analysed == 1 else vp ~ ' of them ' }}through parent classes predicted by Chebifier, as {{ 'it has' if vp == 1 else 'they have' }} no ChEBI entry of {{ 'its' if vp == 1 else 'their' }} own){% endif %}{% endset %}
     {% if es.not_analysed == 0 %}
-    {{ 'it was' if es.submitted == 1 else 'all were' }} linked to ChEBI and analysed.
+    {{ 'it was' if es.submitted == 1 else 'all were' }} linked to ChEBI and analysed{{ via_parents_note }}.
     {% else %}
-    {{ es.analysed }} linked to ChEBI and analysed, {{ es.not_analysed }} not analysed (see below).
+    {{ es.analysed }} linked to ChEBI and analysed{{ via_parents_note }}, {{ es.not_analysed }} not analysed (see below).
     {% endif %}
 </p>
 {% endif %}
@@ -49,8 +51,7 @@
     {% set n = unrecognised_entries | length %}
     <p class="mb-0">
         {{ n }} entr{{ 'y' if n == 1 else 'ies' }} could not be read as a ChEBI ID,
-        SMILES or InChI, so {{ 'it was' if n == 1 else 'they were' }} left out of the
-        results below. See
+        SMILES or InChI, so {{ 'it was' if n == 1 else 'they were' }} left out. See
         <a href="#unrecognised-entries" class="alert-link">Unrecognised entries</a>
         underneath the results table to check for typos.
     </p>
@@ -60,8 +61,7 @@
     <p class="mb-0">
         {{ n }} ChEBI ID{{ '' if n == 1 else 's' }} could not be linked to any chemical
         structure that can be analysed (for example a role, an old ID or an ID that
-        does not exist), so {{ 'it was' if n == 1 else 'they were' }} left out of the
-        results below. See
+        does not exist), so {{ 'it was' if n == 1 else 'they were' }} left out. See
         <a href="#unlinked-inputs" class="alert-link">ChEBI IDs not analysed</a>
         underneath the results table for the reason for each.
     </p>
@@ -70,7 +70,7 @@
     {% set n = unresolved_smiles | length %}
     <p class="mb-0">
         {{ n }} structure{{ '' if n == 1 else 's' }} had no ChEBI entry{{ ' or predicted parent classes' if smiles_option == 'use_parents' else '' }},
-        so {{ 'it was' if n == 1 else 'they were' }} left out of the results below. See
+        so {{ 'it was' if n == 1 else 'they were' }} left out. See
         <a href="#unresolved-structures" class="alert-link">the list underneath the
         results table</a>.
     </p>
@@ -100,7 +100,7 @@
     <p class="mb-0">
         {{ n }} structure{{ '' if n == 1 else 's' }} had no ChEBI entry, and every parent
         class predicted for {{ 'it' if n == 1 else 'them' }} was too general to use, so
-        {{ 'it was' if n == 1 else 'they were' }} left out of the results below. See
+        {{ 'it was' if n == 1 else 'they were' }} left out. See
         <a href="#too-general-parents" class="alert-link">the list underneath the
         results table</a>.
     </p>

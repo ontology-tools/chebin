@@ -195,7 +195,7 @@ def _get_local_maps():
     return _local_maps
 
 
-def convert_smiles_to_chebi(smiles_string, use_parents=False):
+def convert_smiles_to_chebi(smiles_string, use_parents=False, return_match_type=False):
     """Convert a single SMILES or InChI string to ChEBI IDs.
 
     An ``InChI=``-prefixed input is parsed with RDKit's InChI reader; every lookup
@@ -203,7 +203,7 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
     A bare InChIKey is not accepted -- it's a hash with no recoverable structure.
 
     Returns (chebi_ids_list, was_resolved, ambiguous_match, failure_reason,
-    too_general_parents).
+    too_general_parents), plus match_type when return_match_type is set.
     ambiguous_match is None unless the matched SMILES/InChIKey is asserted by more
     than one ChEBI term in the local lookup table, in which case it's
     (chosen_chebi_id, all_chebi_ids) so the caller can surface the ambiguity to the
@@ -227,6 +227,10 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
     In both lookup cases the structure may well be fine, so it must not be
     reported as invalid.
 
+    match_type (only returned when return_match_type is True) says how the input
+    was linked: ``"exact"`` for its own ChEBI entry, ``"predicted_parents"`` for
+    Chebifier's predicted parent classes, or None if it wasn't linked.
+
     use_parents: if no direct ChEBI ID can be found (local table or remote
     lookup), fall back to a remote classification call and use its direct
     parent ChEBI IDs instead of leaving the SMILES unresolved. As when the
@@ -246,6 +250,18 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
     was_resolved = False
     ambiguous_match = None
     too_general_parents = []
+    match_type = None
+
+    def finish(failure_reason):
+        result = (
+            chebi_ids,
+            was_resolved,
+            ambiguous_match,
+            failure_reason,
+            too_general_parents,
+        )
+        return (*result, match_type) if return_match_type else result
+
     cleaned_smiles = _clean_lookup_value(smiles_string)
     is_inchi = cleaned_smiles.startswith("InChI=")
     try:
@@ -281,7 +297,8 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
         print(
             f"Found local ChEBI ID from exact SMILES match: {chosen_id} for SMILES {cleaned_smiles}",
         )
-        return chebi_ids, was_resolved, ambiguous_match, None, too_general_parents
+        match_type = "exact"
+        return finish(None)
 
     # If no direct SMILES match exists, try InChIKey -> ChEBI using RDKit to compute
     # the InChIKey for the submitted SMILES.
@@ -305,13 +322,8 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
                     f"Found local ChEBI ID from InChIKey match: {chosen_id} "
                     f"for SMILES {cleaned_smiles} (InChIKey {user_inchikey})",
                 )
-                return (
-                    chebi_ids,
-                    was_resolved,
-                    ambiguous_match,
-                    None,
-                    too_general_parents,
-                )
+                match_type = "exact"
+                return finish(None)
     except Exception as error:  # noqa: BLE001
         print(
             f"Warning: failed to compute InChIKey for SMILES {cleaned_smiles}: {error}",
@@ -325,13 +337,7 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
             f"Could not read {'InChI' if is_inchi else 'SMILES'} {cleaned_smiles} "
             f"as a chemical structure, excluding from analysis.",
         )
-        return (
-            chebi_ids,
-            was_resolved,
-            ambiguous_match,
-            "invalid_structure",
-            too_general_parents,
-        )
+        return finish("invalid_structure")
 
     # Get details from ChEBI lookup to check for a direct match to a ChEBI ID.
     # The remote API only accepts SMILES, so an InChI input has to go over the wire
@@ -348,13 +354,7 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
         "details",
     )
     if details is None:
-        return (
-            chebi_ids,
-            was_resolved,
-            ambiguous_match,
-            lookup_failure,
-            too_general_parents,
-        )
+        return finish(lookup_failure)
 
     lookup_model = details.get("models", {}).get("ChEBI Lookup", {})
 
@@ -379,6 +379,7 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
         )
         chebi_ids.append(matched_ids[0])
         was_resolved = True
+        match_type = "exact"
         if len(matched_ids) > 1:
             ambiguous_match = (matched_ids[0], matched_ids[1:])
         print(
@@ -405,13 +406,7 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
             "classification",
         )
         if classification is None:
-            return (
-                chebi_ids,
-                was_resolved,
-                ambiguous_match,
-                lookup_failure,
-                too_general_parents,
-            )
+            return finish(lookup_failure)
 
         direct_parents = classification.get("direct_parents")
         if direct_parents:
@@ -444,6 +439,7 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
             chebi_ids.extend(kept_ids)
             if chebi_ids:
                 was_resolved = True
+                match_type = "predicted_parents"
 
             print(
                 f"Found {len(chebi_ids)} ChEBI IDs from classification for SMILES {cleaned_smiles}",
@@ -460,13 +456,7 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False):
         failure_reason = "parents_too_general"
     else:
         failure_reason = "no_chebi_match"
-    return (
-        chebi_ids,
-        was_resolved,
-        ambiguous_match,
-        failure_reason,
-        too_general_parents,
-    )
+    return finish(failure_reason)
 
 
 def is_smiles(value: str) -> bool:

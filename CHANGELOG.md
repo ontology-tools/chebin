@@ -30,10 +30,11 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   replaced (naming the current ID), an ID with no chemical structures under it,
   or an input outside a restricted background with expansion switched off. The
   results page shows the count for every run ("20 entries submitted: 18 linked
-  to ChEBI and analysed, 2 not analysed") and lists these inputs with their
-  reasons. Structures without a ChEBI entry are now also named in the "Not
-  everything you submitted was analysed" box, not only at the bottom of the
-  page.
+  to ChEBI and analysed, 2 not analysed") and how many structures were linked
+  only through the parent classes Chebifier predicted for them, and lists these
+  inputs with their reasons. Structures without a ChEBI entry are now also named
+  in the "Not everything you submitted was analysed" box, not only at the bottom
+  of the page.
 - `create_all_files` writes `chebi_replaced_by_map.json`, mapping old ChEBI IDs
   to their replacements. Data folders without it still work; old IDs are then
   reported as not found.
