@@ -43,6 +43,16 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   narrow-background analyses now applies the linear-branch collapser in its
   loop, as the Fisher version and the documentation already did. It had been
   left disabled in those copies, so they showed more intermediate classes.
+- Role classes that none of the study-set compounds has are no longer tested.
+  The candidate roles were taken from `class_to_all_roles_map.json`, which
+  expanded each role to its more specific roles (descendants) instead of its
+  more general ones, so e.g. caffeine was tested for 254 roles instead of 70.
+  The extra roles always had p = 1 but were counted in the multiple-testing
+  correction, making role results too conservative. Roles are now tested only
+  when at least one study-set leaf has them in `roles_to_leaves_map.json`, the
+  map the role counts already came from. Raw p-values are unchanged; corrected
+  role p-values become smaller. `create_class_to_all_roles_map` now expands
+  roles to their ancestors too.
 - The website fell back to no correction when no method had been chosen;
   Benjamini-Hochberg is now the default everywhere.
 

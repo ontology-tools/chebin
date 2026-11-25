@@ -29,6 +29,7 @@ from chebin.calculations.fishers_calculations import (
     write_enrichment_csv,
 )
 from chebin.calculations.log_utils import describe
+from chebin.calculations.pre_fishers_calculations import get_studyset_roles
 from chebin.calculations.multiple_test_corrections import (
     DEFAULT_CORRECTION_METHOD,
     apply_correction,
@@ -558,49 +559,12 @@ def run_narrow_background_enrichment_analysis(
     print(f"Number of study set ancestors: {len(studyset_ancestors_all)}")
 
     if classification in ["functional", "full"]:
-        # Build expanded narrow leaf set (narrow background + any leaves from studyset outside it)
-        with open(narrow_background_leaves_json, encoding="utf-8") as f:
-            cached_narrow = json.load(f)
-        narrow_leaves_set = set(cached_narrow.get("narrow_leaves", []))
-        expanded_narrow_leaves = set(narrow_leaves_set)
-        if expand_background and leaves_to_expand_background:
-            expanded_narrow_leaves.update(leaves_to_expand_background)
-
-        # Collect roles only for classes/ leaves connected to the expanded narrow background
-        studyset_ancestors_roles = set()
-
-        # Add roles from leaves that are in the expanded narrow set
-        for leaf in studyset_leaves:
-            if leaf in expanded_narrow_leaves:
-                studyset_ancestors_roles.update(class_to_all_roles_map.get(leaf, []))
-
-        # Add roles from structural ancestors that have leaf descendants in the expanded narrow set
-        for class_to_check in studyset_ancestors_all:
-            leaf_descs = set(class_to_leaf_map.get(class_to_check, []))
-            if leaf_descs and leaf_descs.intersection(expanded_narrow_leaves):
-                studyset_ancestors_roles.update(
-                    class_to_all_roles_map.get(class_to_check, []),
-                )
-
-        # Also include role ancestors, but only if those ancestor roles have leaves in expanded narrow set
-        with open(parent_map_file) as f:
-            parent_map = json.load(f)
-
-        roles_with_ancestors = set(studyset_ancestors_roles)
-        to_process = list(studyset_ancestors_roles)
-
-        while to_process:
-            role = to_process.pop(0)
-            for parent in parent_map.get(role, []):
-                if parent in roles_with_ancestors:
-                    continue
-                parent_leaves = set(roles_to_leaves_map.get(parent, []))
-                if parent_leaves and parent_leaves.intersection(expanded_narrow_leaves):
-                    roles_with_ancestors.add(parent)
-                    to_process.append(parent)
-
-        studyset_ancestors_roles = roles_with_ancestors
-        print(f"Number of roles (including ancestors): {len(studyset_ancestors_roles)}")
+        # Test every role at least one study-set leaf has (see get_studyset_roles).
+        studyset_ancestors_roles = get_studyset_roles(
+            studyset_leaves,
+            roles_to_leaves_map,
+        )
+        print(f"Number of roles to test: {len(studyset_ancestors_roles)}")
     else:
         studyset_ancestors_roles = set()
 
@@ -872,49 +836,12 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
     all_removed_nodes = set()
 
     if classification in ["functional", "full"]:
-        # Build expanded narrow leaf set (narrow background + any leaves from studyset outside it)
-        with open(narrow_background_leaves_json, encoding="utf-8") as f:
-            cached_narrow = json.load(f)
-        narrow_leaves_set = set(cached_narrow.get("narrow_leaves", []))
-        expanded_narrow_leaves = set(narrow_leaves_set)
-        if expand_background and leaves_to_expand_background:
-            expanded_narrow_leaves.update(leaves_to_expand_background)
-
-        # Collect roles only for classes/ leaves connected to the expanded narrow background
-        studyset_ancestors_roles = set()
-
-        # Add roles from leaves that are in the expanded narrow set
-        for leaf in studyset_leaves:
-            if leaf in expanded_narrow_leaves:
-                studyset_ancestors_roles.update(class_to_all_roles_map.get(leaf, []))
-
-        # Add roles from structural ancestors that have leaf descendants in the expanded narrow set
-        for class_to_check in studyset_ancestors:
-            leaf_descs = set(class_to_leaf_map.get(class_to_check, []))
-            if leaf_descs and leaf_descs.intersection(expanded_narrow_leaves):
-                studyset_ancestors_roles.update(
-                    class_to_all_roles_map.get(class_to_check, []),
-                )
-
-        # Also include role ancestors, but only if those ancestor roles have leaves in expanded narrow set
-        with open(parent_map_file) as f:
-            parent_map = json.load(f)
-
-        roles_with_ancestors = set(studyset_ancestors_roles)
-        to_process = list(studyset_ancestors_roles)
-
-        while to_process:
-            role = to_process.pop(0)
-            for parent in parent_map.get(role, []):
-                if parent in roles_with_ancestors:
-                    continue
-                parent_leaves = set(roles_to_leaves_map.get(parent, []))
-                if parent_leaves and parent_leaves.intersection(expanded_narrow_leaves):
-                    roles_with_ancestors.add(parent)
-                    to_process.append(parent)
-
-        studyset_ancestors_roles = roles_with_ancestors
-        print(f"Number of roles (including ancestors): {len(studyset_ancestors_roles)}")
+        # Test every role at least one study-set leaf has (see get_studyset_roles).
+        studyset_ancestors_roles = get_studyset_roles(
+            studyset_leaves,
+            roles_to_leaves_map,
+        )
+        print(f"Number of roles to test: {len(studyset_ancestors_roles)}")
     else:
         studyset_ancestors_roles = set()
 

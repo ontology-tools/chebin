@@ -42,6 +42,7 @@ from chebin.calculations.pre_fishers_calculations import (
     count_removed_classes_for_roles,
     count_removed_leaves,
     get_structural_leaf_ids,
+    get_studyset_roles,
 )
 from chebin.calculations.smiles_lookup import smiles_weights_to_chebi_weights
 from chebin.calculations.visualizations_and_pruning import (
@@ -868,24 +869,12 @@ def _setup_weighted_analysis(
     print(f"Number of study set ancestors: {len(studyset_ancestors_all)}")
 
     if classification in ["functional", "full"]:
-        studyset_ancestors_roles = set()
-        for leaf in studyset_leaves:
-            studyset_ancestors_roles.update(class_to_all_roles_map.get(leaf, []))
-        for cls in studyset_ancestors_all:
-            studyset_ancestors_roles.update(class_to_all_roles_map.get(cls, []))
-
-        with open(parent_map_file) as f:
-            parent_map = json.load(f)
-        roles_with_ancestors = set(studyset_ancestors_roles)
-        to_process = list(studyset_ancestors_roles)
-        while to_process:
-            role = to_process.pop(0)
-            for parent in parent_map.get(role, []):
-                if parent not in roles_with_ancestors:
-                    roles_with_ancestors.add(parent)
-                    to_process.append(parent)
-        studyset_ancestors_roles = roles_with_ancestors
-        print(f"Number of roles (including ancestors): {len(studyset_ancestors_roles)}")
+        # Test every role at least one study-set leaf has (see get_studyset_roles).
+        studyset_ancestors_roles = get_studyset_roles(
+            studyset_leaves,
+            roles_to_leaves_map,
+        )
+        print(f"Number of roles to test: {len(studyset_ancestors_roles)}")
     else:
         studyset_ancestors_roles = set()
 
@@ -949,38 +938,12 @@ def _setup_weighted_narrow_analysis(
     print(f"Number of study set ancestors: {len(studyset_ancestors_all)}")
 
     if classification in ["functional", "full"]:
-        # Build expanded narrow leaf set (narrow background + any study-set
-        # leaves outside it), mirroring run_narrow_background_enrichment_analysis.
-        with open(narrow_background_leaves_json, encoding="utf-8") as f:
-            cached_narrow = json.load(f)
-        expanded_narrow_leaves = set(cached_narrow.get("narrow_leaves", []))
-        if expand_background and leaves_to_expand_background:
-            expanded_narrow_leaves.update(leaves_to_expand_background)
-
-        studyset_ancestors_roles = set()
-        for leaf in studyset_leaves:
-            if leaf in expanded_narrow_leaves:
-                studyset_ancestors_roles.update(class_to_all_roles_map.get(leaf, []))
-        for cls in studyset_ancestors_all:
-            leaf_descs = set(class_to_leaf_map.get(cls, []))
-            if leaf_descs and leaf_descs.intersection(expanded_narrow_leaves):
-                studyset_ancestors_roles.update(class_to_all_roles_map.get(cls, []))
-
-        with open(parent_map_file) as f:
-            parent_map = json.load(f)
-        roles_with_ancestors = set(studyset_ancestors_roles)
-        to_process = list(studyset_ancestors_roles)
-        while to_process:
-            role = to_process.pop(0)
-            for parent in parent_map.get(role, []):
-                if parent in roles_with_ancestors:
-                    continue
-                parent_leaves = set(roles_to_leaves_map.get(parent, []))
-                if parent_leaves and parent_leaves.intersection(expanded_narrow_leaves):
-                    roles_with_ancestors.add(parent)
-                    to_process.append(parent)
-        studyset_ancestors_roles = roles_with_ancestors
-        print(f"Number of roles (including ancestors): {len(studyset_ancestors_roles)}")
+        # Test every role at least one study-set leaf has (see get_studyset_roles).
+        studyset_ancestors_roles = get_studyset_roles(
+            studyset_leaves,
+            roles_to_leaves_map,
+        )
+        print(f"Number of roles to test: {len(studyset_ancestors_roles)}")
     else:
         studyset_ancestors_roles = set()
 

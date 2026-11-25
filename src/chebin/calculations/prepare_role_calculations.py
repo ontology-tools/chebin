@@ -180,7 +180,8 @@ def create_class_to_all_roles_map(
     """Create a map from each class to all roles associated with it (direct + inherited from ancestors).
 
     Includes direct roles on the class, direct roles on ancestor classes,
-    and all descendants of those roles (role hierarchy expansion).
+    and all ancestors of those roles (role hierarchy expansion), as in
+    `create_leaves_to_all_roles_map`.
     """
 
     with open(roles_map_json) as f:
@@ -214,37 +215,6 @@ def create_class_to_all_roles_map(
         class_ancestor_cache[class_iri] = ancestors
         return ancestors
 
-    # Build role descendant cache
-    role_descendant_cache: dict[str, set[str]] = {}
-
-    # Build child map for quick role descendant lookup
-    child_map: dict[str, list[str]] = defaultdict(list)
-    for child, parents in parent_map.items():
-        for parent in parents:
-            child_map[parent].append(child)
-
-    def get_role_descendants(role_iri: str) -> set[str]:
-        if role_iri in role_descendant_cache:
-            return role_descendant_cache[role_iri]
-
-        descendants: set[str] = set()
-        stack = [role_iri]
-        visited: set[str] = set()
-
-        while stack:
-            current = stack.pop()
-            if current in visited:
-                continue
-            visited.add(current)
-
-            for child in child_map.get(current, []):
-                if child not in descendants:
-                    descendants.add(child)
-                    stack.append(child)
-
-        role_descendant_cache[role_iri] = descendants
-        return descendants
-
     # Collect all unique classes (from roles_map and parent_map)
     all_classes = set(roles_map.keys()) | set(parent_map.keys())
 
@@ -262,10 +232,12 @@ def create_class_to_all_roles_map(
             if ancestor in roles_map:
                 all_roles.update(roles_map[ancestor])
 
-        # Include descendants of each role
+        # Include the ancestors of each role. A class with role R also has
+        # every more general role above R (parent_map points child -> parent,
+        # for roles as for structures), but not the more specific roles below it.
         expanded_roles = set(all_roles)
         for role in list(all_roles):
-            expanded_roles.update(get_role_descendants(role))
+            expanded_roles.update(get_class_ancestors(role))
 
         if expanded_roles:  # Only include classes that have at least one role
             class_to_all_roles[class_iri] = list(expanded_roles)

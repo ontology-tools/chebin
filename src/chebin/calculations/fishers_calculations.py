@@ -19,6 +19,7 @@ from chebin.calculations.pre_fishers_calculations import (
     count_removed_classes_for_roles,
     count_removed_leaves,
     get_structural_leaf_ids,
+    get_studyset_roles,
 )
 from chebin.calculations.smiles_lookup import smiles_list_to_studyset
 from chebin.calculations.visualizations_and_pruning import (
@@ -562,35 +563,12 @@ def run_enrichment_analysis(
     print(f"Number of study set ancestors: {len(studyset_ancestors_all)}")
 
     if classification in ["functional", "full"]:
-        # Collect roles associated with structural ancestors AND leaves
-        studyset_ancestors_roles = set()
-
-        # Add roles from leaves
-        for leaf in studyset_leaves:
-            studyset_ancestors_roles.update(class_to_all_roles_map.get(leaf, []))
-
-        # Add roles from structural ancestors
-        for class_to_check in studyset_ancestors_all:
-            studyset_ancestors_roles.update(
-                class_to_all_roles_map.get(class_to_check, []),
-            )
-
-        # Also include all ancestors of these roles (they will appear in the graph)
-        with open(parent_map_file) as f:
-            parent_map = json.load(f)
-
-        roles_with_ancestors = set(studyset_ancestors_roles)
-        to_process = list(studyset_ancestors_roles)
-
-        while to_process:
-            role = to_process.pop(0)
-            for parent in parent_map.get(role, []):
-                if parent not in roles_with_ancestors:
-                    roles_with_ancestors.add(parent)
-                    to_process.append(parent)
-
-        studyset_ancestors_roles = roles_with_ancestors
-        print(f"Number of roles (including ancestors): {len(studyset_ancestors_roles)}")
+        # Test every role at least one study-set leaf has (see get_studyset_roles).
+        studyset_ancestors_roles = get_studyset_roles(
+            studyset_leaves,
+            roles_to_leaves_map,
+        )
+        print(f"Number of roles to test: {len(studyset_ancestors_roles)}")
     else:
         studyset_ancestors_roles = set()
 
@@ -813,37 +791,12 @@ def run_enrichment_analysis_plain_enrich_pruning_strategy(
     all_removed_nodes = set()
 
     if classification in ["functional", "full"]:
-        # Collect roles associated with leaves AND structural ancestors
-        studyset_ancestors_roles = set()
-
-        # Add roles from leaves
-        for leaf in studyset_leaves:
-            studyset_ancestors_roles.update(class_to_all_roles_map.get(leaf, []))
-
-        # Add roles from structural ancestors
-        for class_to_check in studyset_ancestors:
-            studyset_ancestors_roles.update(
-                class_to_all_roles_map.get(class_to_check, []),
-            )
-
-        # Also include all ancestors of these roles (they will appear in the graph)
-        with open(parent_map_file) as f:
-            parent_map = json.load(f)
-
-        roles_with_ancestors = set(studyset_ancestors_roles)
-        to_process = list(studyset_ancestors_roles)
-
-        while to_process:
-            role = to_process.pop(0)
-            for parent in parent_map.get(role, []):
-                if parent not in roles_with_ancestors:
-                    roles_with_ancestors.add(parent)
-                    to_process.append(parent)
-
-        studyset_ancestors_roles = roles_with_ancestors
-        print(
-            f"Number of roles (including all ancestors): {len(studyset_ancestors_roles)}",
+        # Test every role at least one study-set leaf has (see get_studyset_roles).
+        studyset_ancestors_roles = get_studyset_roles(
+            studyset_leaves,
+            roles_to_leaves_map,
         )
+        print(f"Number of roles to test: {len(studyset_ancestors_roles)}")
     else:
         studyset_ancestors_roles = set()
 

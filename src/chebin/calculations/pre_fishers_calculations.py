@@ -129,6 +129,28 @@ def count_removed_classes_for_class(
     return leaves, n_leaves
 
 
+def get_studyset_roles(
+    studyset_leaves: list[str] | set[str],
+    roles_to_leaves_map: dict[str, list[str]],
+) -> set[str]:
+    """Return the roles to test: every role that at least one study-set leaf has.
+
+    `roles_to_leaves_map` is the map the role counts are taken from, and it
+    already lists each leaf under its roles' ancestors too, so the result is
+    closed under role ancestors. A role with no study-set leaf has
+    n_ss_annotated = 0 and p = 1, so leaving it out changes no p-value; it
+    only keeps it out of the number of tests the correction is applied over.
+    This mirrors the structure hierarchy, where only ancestors of study-set
+    leaves are tested.
+    """
+    studyset_leaves = set(studyset_leaves)
+    return {
+        role
+        for role, leaves in roles_to_leaves_map.items()
+        if not studyset_leaves.isdisjoint(leaves)
+    }
+
+
 def count_removed_classes_for_roles(
     class_iri: str,
     leaf_descendants_map: dict[str, list[str]],

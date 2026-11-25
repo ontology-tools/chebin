@@ -138,7 +138,13 @@ Third, run the task *"build class to all roles map"* to create:
 - `data/class_to_all_roles_map.json`
 
 Here, each class is mapped to its direct roles, roles inherited from ancestor
-classes, and **descendants** of those roles in the role hierarchy.
+classes, and **ancestors** of those roles in the role hierarchy, as for the leaf
+map above. (Versions before the unreleased fix added the **descendants** of
+those roles instead; rebuild this file to pick up the fix.)
+
+The enrichment analyses do not need this file to decide which roles to test:
+they test every role in `data/roles_to_leaves_map.json` that at least one
+study-set leaf has.
 
 ## 3. Split up the ontology based on structure
 
