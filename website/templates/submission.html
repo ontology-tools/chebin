@@ -26,20 +26,16 @@
             <div class="form-check">
                 <input class="form-check-input" type="radio" name="looping_prune_method" id="plain_enrich" value="plain_enrich" required>
                 <label class="form-check-label" for="plain_enrich">
-                    Looping pruning: Plain Enrichment Pruning Strategy (the pruning options below are ignored; the correction method is used)
+                    Looping pruning: Plain Enrichment Pruning Strategy (the pruning options below are ignored; the correction method is <span class="text-nowrap">used)
+                        <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Plain Enrichment Pruning Strategy" data-bs-content="The pre-loop phase applies the high p-value branch pruner (threshold 0.05), the linear branch collapser pruner (n = 0), and the root children pruner (levels = 2). The loop-phase applies the high p-value branch pruner (threshold 0.05), the linear branch collapser pruner (n = 0), and the zero-degree vertex pruner. The chosen p-value correction (Benjamini-Hochberg by default) is applied once, before pruning.">🛈</button></span>
                 </label>
-                <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Plain Enrichment Pruning Strategy" data-bs-content="The pre-loop phase applies the high p-value branch pruner (threshold 0.05), the linear branch collapser pruner (n = 0), and the root children pruner (levels = 2). The loop-phase applies the high p-value branch pruner (threshold 0.05), the linear branch collapser pruner (n = 0), and the zero-degree vertex pruner. The chosen p-value correction (Benjamini-Hochberg by default) is applied once, before pruning.">
-                    🛈
-                </button>
             </div>
             <div class="form-check">
                 <input class="form-check-input" type="radio" name="looping_prune_method" id="no_loop_prune" value="no_loop_prune">
                 <label class="form-check-label" for="no_loop_prune">
-                    No looping pruning (customize options below)
+                    No looping pruning (customize options <span class="text-nowrap">below)
+                        <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="No Looping Pruning" data-bs-content="Choose this option to disable looping pruning and customise pruning options manually below. The chosen methods will be applied one time each.">🛈</button></span>
                 </label>
-                <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="No Looping Pruning" data-bs-content="Choose this option to disable looping pruning and customise pruning options manually below. The chosen methods will be applied one time each.">
-                    🛈
-                </button>
             </div>
         </div>
 
