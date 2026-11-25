@@ -1,0 +1,152 @@
+"""The website's run flow: one submit page, results opening on the graph.
+
+The submit page carries the pruning and correction options (collapsed, with
+looping pruning and Benjamini-Hochberg preselected), so one click runs the
+analysis. The results page shows the graph first, with the table in a second
+tab, and a banner on the graph when not everything submitted was analysed.
+"""
+
+import contextlib
+import io
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+from chebin.config import data_path
+
+WEBSITE_DIR = Path(__file__).resolve().parents[1] / "website"
+PROJECT_DIR = WEBSITE_DIR.parent
+
+needs_data = pytest.mark.skipif(
+    not os.path.exists(data_path("class_to_leaf_descendants_map.json")),
+    reason="needs the generated ChEBI data folder",
+)
+
+FORM = {
+    "classification": "structural",
+    "background": "full",
+    "smiles_option": "use_parents",
+    "expand_background": "true",
+}
+
+
+@pytest.fixture(scope="module")
+def website_app():
+    cwd = os.getcwd()
+    sys.path.insert(0, str(WEBSITE_DIR))
+    try:
+        import app
+    finally:
+        sys.path.remove(str(WEBSITE_DIR))
+        os.chdir(cwd)
+    return app
+
+
+@pytest.fixture
+def client(website_app, monkeypatch):
+    # run_analysis writes the graph JSON relative to the project root.
+    monkeypatch.chdir(PROJECT_DIR)
+    test_client = website_app.app.test_client()
+    yield test_client
+    with test_client.session_transaction() as session:
+        session_id = session.get("session_id")
+    if session_id:
+        graph_file = WEBSITE_DIR / "static" / "data" / f"graph_{session_id}.json"
+        graph_file.unlink(missing_ok=True)
+
+
+def _post(client, url, data):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return client.post(url, data=data)
+
+
+def _session(client, key):
+    with client.session_transaction() as session:
+        return session.get(key)
+
+
+def test_submit_page_preselects_the_defaults(client):
+    html = client.get("/").get_data(as_text=True)
+    assert 'id="advanced-options"' in html
+    assert 'id="plain_enrich" value="plain_enrich" checked' in html
+    assert 'value="benjamini_hochberg" selected' in html
+    assert 'name="classification" value="structural" required checked' in html
+    assert 'name="background" value="full" required checked' in html
+    # The manual pruners are ignored with looping pruning, so start disabled.
+    assert 'class="manual-pruners ms-4 mb-3" disabled' in html
+
+
+def test_old_pruning_page_redirects_home(client):
+    response = client.get("/submission")
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/")
+
+
+@needs_data
+def test_one_click_runs_looping_pruning_and_opens_the_graph(client):
+    response = _post(client, "/submission", {"study_set": "CHEBI:17234", **FORM})
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert 'id="cy"' in html
+    assert 'id="table-pane"' in html
+    assert 'id="not-analysed-banner"' not in html
+    assert _session(client, "pruning") == {"method": "plain_enrich"}
+
+
+@needs_data
+def test_banner_when_not_everything_was_analysed(client):
+    response = _post(
+        client,
+        "/submission",
+        {"study_set": "CHEBI:17234\nCHEBI:35222\nXx99", **FORM},
+    )
+    html = response.get_data(as_text=True)
+    assert 'id="not-analysed-banner"' in html
+    assert "2 of 3 entries were left out" in html
+    assert 'id="not-analysed"' in html  # the full box in the Table tab
+
+
+@needs_data
+def test_advanced_options_are_used_and_kept(client):
+    response = _post(
+        client,
+        "/submission",
+        {
+            "study_set": "CHEBI:17234",
+            **FORM,
+            "looping_prune_method": "no_loop_prune",
+            "high_p_value_prune": "true",
+            "p_value_threshold": "0.01",
+            "p_value_correction_method": "bonferroni",
+        },
+    )
+    pruning = _session(client, "pruning")
+    assert pruning["method"] == "custom"
+    assert pruning["high_p_value_prune"] is True
+    assert pruning["p_value_threshold"] == 0.01
+    # The Settings dialog on the results page shows the settings just used.
+    html = response.get_data(as_text=True)
+    assert 'id="no_loop_prune" value="no_loop_prune" checked' in html
+    assert 'value="bonferroni" selected' in html
+
+
+@needs_data
+def test_settings_rerun_returns_to_the_graph_and_applies_smiles_option(client):
+    _post(client, "/submission", {"study_set": "CHEBI:17234", **FORM})
+    response = _post(
+        client,
+        "/run_analysis",
+        {
+            "background": "full",
+            "classification": "structural",
+            "looping_prune_method": "plain_enrich",
+            "p_value_correction_method": "benjamini_hochberg",
+            "smiles_option": "exclude",
+        },
+    )
+    html = response.get_data(as_text=True)
+    assert 'id="cy"' in html
+    assert 'id="table-pane"' in html
+    assert _session(client, "smiles_option") == "exclude"

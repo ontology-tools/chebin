@@ -132,9 +132,12 @@ def submission():
         expand_background = bool(request.form.get("expand_background"))
         session["expand_background"] = expand_background
 
-        return render_template("submission.html", user_study_set=study_set)
+        # The submit page carries the pruning and correction options too
+        # (collapsed under "Advanced options", with looping pruning and
+        # Benjamini-Hochberg preselected), so one click runs the analysis.
+        return run_analysis()
 
-    return render_template("submission.html", user_study_set=None)
+    return redirect(url_for("index"))
 
 
 def _split_entries(line):
@@ -398,7 +401,11 @@ def run_analysis():
 
     raw_studyset = session.get("study_set")
     if not raw_studyset:
-        return redirect(url_for("submission"))
+        return redirect(url_for("index"))
+    # The Settings form on the graph page can change how unmapped structures
+    # are handled; it used to be sent but ignored.
+    if request.form.get("smiles_option"):
+        session["smiles_option"] = request.form["smiles_option"]
     # Convert multi-line or comma-separated input into a list
     studyset_list, weights_dict, smiles_diagnostics = parse_studyset(raw_studyset)
 
@@ -462,7 +469,8 @@ def run_analysis():
     )
 
     background = session.get("background")
-    looping_prune_method = request.form.get("looping_prune_method")
+    # Looping pruning is the default when no choice was sent.
+    looping_prune_method = request.form.get("looping_prune_method") or "plain_enrich"
 
     if looping_prune_method == "no_loop_prune":
         # User chose no looping pruning, proceed to other pruning options
@@ -498,7 +506,8 @@ def run_analysis():
             session.update(smiles_diagnostics)
 
             return render_template(
-                "results.html",
+                "graph.html",
+                **_graph_page_context(),
                 results=results,
                 entry_summary=summarise_entries(
                     smiles_diagnostics["submitted_entries"],
@@ -550,7 +559,8 @@ def run_analysis():
             session.update(smiles_diagnostics)
 
             return render_template(
-                "results.html",
+                "graph.html",
+                **_graph_page_context(),
                 results=results,
                 entry_summary=summarise_entries(
                     smiles_diagnostics["submitted_entries"],
@@ -676,7 +686,8 @@ def run_analysis():
     session.update(smiles_diagnostics)
 
     return render_template(
-        "results.html",
+        "graph.html",
+        **_graph_page_context(),
         results=results,
         entry_summary=summarise_entries(
             smiles_diagnostics["submitted_entries"],
@@ -692,24 +703,30 @@ def run_analysis():
     )
 
 
+def _graph_page_context():
+    """What graph.html needs besides the results: graph file and current settings."""
+    session_id = session.get("session_id")
+    return {
+        "graph_file": f"graph_{session_id}.json" if session_id else "graph.json",
+        "pruning": session.get("pruning", {}),
+        "correction_method": session.get(
+            "correction_method",
+            {"bonferroni_correct": False, "benjamini_hochberg_correct": True},
+        ),
+        "classification": session.get("classification", "structural"),
+    }
+
+
 @app.route("/graph")
 def graph():
-    session_id = session.get("session_id")
-    graph_file = f"graph_{session_id}.json" if session_id else "graph.json"
-    pruning = session.get("pruning", {})
-    correction_method = session.get(
-        "correction_method",
-        {"bonferroni_correct": False, "benjamini_hochberg_correct": True},
-    )
-    classification = session.get("classification", "structural")
-    background = session.get("background", "full")
+    """The graph of the last run, without the results table (kept for old links).
+
+    Running an analysis renders graph.html itself, with the table in a second tab.
+    """
     return render_template(
         "graph.html",
-        graph_file=graph_file,
-        pruning=pruning,
-        correction_method=correction_method,
-        classification=classification,
-        background=background,
+        **_graph_page_context(),
+        background=session.get("background", "full"),
         smiles_option=session.get("smiles_option"),
         expand_background=session.get("expand_background", True),
     )

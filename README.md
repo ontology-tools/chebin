@@ -572,11 +572,14 @@ pruners are available:
 - **Zero-degree Pruner:** Removes nodes that have no connections with other
   nodes; that is, nodes with a total degree of zero.
 
-If you manually choose which pruning strategies to apply, they will be
-implemented once each. Alternatively, pruning strategies can be implemented in a
-looping manner. In this scenario, there is first a pre-loop phase where pruners
-are applied once, and then a loop phase where pruners are applied in a loop
-until no more changes are made. The looping option is:
+On the website, the looping strategy below and Benjamini-Hochberg correction are
+selected by default, so a study set can be analysed with one click. Both can be
+changed under "Advanced options" on the submit page, or later under "Settings"
+on the results page. If you manually choose which pruning strategies to apply,
+they will be implemented once each. Alternatively, pruning strategies can be
+implemented in a looping manner. In this scenario, there is first a pre-loop
+phase where pruners are applied once, and then a loop phase where pruners are
+applied in a loop until no more changes are made. The looping option is:
 
 - **Plain Enrichment Pruning Strategy:** The pre-loop phase applies the high
   p-value branch pruner (with a threshold of 0.05), the linear branch collapser
@@ -597,18 +600,21 @@ The SaddleSum implementation is largely based on
 from https://ftp.ncbi.nlm.nih.gov/pub/qmbpmn/SaddleSum/src/. The code was
 translated from C to Python.
 
-After the calculations have been carried out, a table of the raw and corrected
-p-values of the shown classes is provided, together with the correction method
-and the number of tests corrected for. The CSV download contains all tested
-classes, including those hidden by pruning. Below the table, further information
-is available --- for example, which nodes were removed by pruning.
+After the calculations have been carried out, the results page opens on the
+graph. The **Table** tab next to it gives the raw and corrected p-values of the
+shown classes, together with the correction method and the number of tests
+corrected for. The CSV download (in the Table tab and in the menu bar) contains
+all tested classes, including those hidden by pruning. Below the table, further
+information is available --- for example, which nodes were removed by pruning.
+If not everything you submitted could be analysed, a warning is shown on the
+graph, with a link to the details in the Table tab.
 
 ### The Graph
 
-On the next webpage, a graph based on the enrichment analysis is displayed. The
-colouring of the nodes is based on the significance of the p-values, on a
-$-\log_{10}(p)$ scale. The corrected p-value is used for the colouring if it is
-available. Two colour scales can be chosen in the graph legend:
+The **Graph** tab shows a graph based on the enrichment analysis. The colouring
+of the nodes is based on the significance of the p-values, on a $-\log_{10}(p)$
+scale. The corrected p-value is used for the colouring if it is available. Two
+colour scales can be chosen in the graph legend:
 
 - **Relative** (default): the darkest colour is the smallest p-value in that
   graph. This makes the most of the colour range within one analysis, but
@@ -638,7 +644,7 @@ how to export the graph.
 
 Re-running all calculations with new settings, such as with different pruning
 options, can be done by clicking on 'Settings'. The previously used options will
-be pre-selected.
+be pre-selected, and the results open on the graph again.
 
 Hovering over a node displays more detailed information about it. Both raw and
 corrected p-values are shown, as well as its ChEBI ID. Clicking on the ID, or

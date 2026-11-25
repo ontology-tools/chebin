@@ -58,7 +58,7 @@ CHEBI:46816	0.7465
         </div>
 
         <label>
-<textarea name="study_set" class="study-set" rows="17" cols="80"
+<textarea name="study_set" class="study-set" rows="17" cols="80" required
     placeholder="Enter your study set here"></textarea>
         </label>
 
@@ -68,7 +68,7 @@ CHEBI:46816	0.7465
         <div class="mb-3">
             <div class="form-check">
                 <label>
-                    <input type="radio" name="classification" value="structural" required class="form-check-input">
+                    <input type="radio" name="classification" value="structural" required checked class="form-check-input">
                 </label>
                 <label class="form-check-label">Structure</label>
             </div>
@@ -92,7 +92,7 @@ CHEBI:46816	0.7465
         <div class="mb-3">
             <div class="form-check">
                 <label>
-                    <input type="radio" name="background" value="full" required class="form-check-input">
+                    <input type="radio" name="background" value="full" required checked class="form-check-input">
                 </label>
                 <label class="form-check-label">Full background</label>
             </div>
@@ -132,7 +132,21 @@ CHEBI:46816	0.7465
             </div>
         </div>
 
-        <button class="btn btn-primary" type="submit">Submit</button>
+        <h4 class="mb-2">
+            <button class="btn info-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#advanced-options" aria-expanded="false" aria-controls="advanced-options">
+                <i class="fa fa-chevron-right info-toggle-icon"></i> Advanced options: pruning and p-value correction
+            </button>
+        </h4>
+        <div class="collapse mb-3" id="advanced-options">
+            <p class="text-muted small">
+                By default the looping pruning strategy is applied and p-values are corrected with
+                Benjamini-Hochberg. Pruning only changes which classes are shown in the graph, never a
+                p-value. These settings can also be changed afterwards, under Settings on the results page.
+            </p>
+            {% include "_analysis_options.html" %}
+        </div>
+
+        <button class="btn btn-primary" type="submit">Run analysis</button>
     </form>
 
     <aside class="info-container" aria-label="Help and guidance">
@@ -211,6 +225,61 @@ CHEBI:46816	0.7465
             </p>
             <p><strong>Data used to build the restricted backgrounds</strong></p>
             <p>The <a href="https://adafede.github.io/dioxus/lotus-explore-rs/?download=true&format=csv&lang=en&taxon=%2A" style="color: #0f808d; text-decoration: none;">LOTUS</a> data that is used for two of the restricted backgrounds is also re-downloaded together with the ontology. The data used from <a href="https://hmdb.ca/downloads?__cf_chl_f_tk=PKzA5S4Zu3B1eBTzecaAyljzuobbAYBpOpJhsI4ypYk-1783003779-1.0.1.1-tnAXv3O9XdikrbXh_8lgUqmCen.q.0l8xku7hzxTndY" style="color: #0f808d; text-decoration: none;">HMDB</a> was released on 2021-11-17, and the <a href="http://bigg.ucsd.edu/models/Recon3D" style="color: #0f808d; text-decoration: none;">Recon3D</a> model is from 2019-10-31.</p>
+        </div>
+
+        <h4 class="mb-2 mt-3">
+            <button class="btn info-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#pruning-methods-info" aria-expanded="false" aria-controls="pruning-methods-info">
+                <i class="fa fa-chevron-right info-toggle-icon"></i> Pruning methods
+            </button>
+        </h4>
+        <div class="collapse" id="pruning-methods-info">
+            <p>
+                Pruning only changes which classes are shown in the graph. The p-values of all classes are
+                calculated and corrected once, before any pruning, so pruning never changes a p-value.
+                If you manually choose which pruning strategies to apply, they will be implemented once each. The options are the following:
+            </p>
+            <p>
+                <strong>Root Children Pruner:</strong> Removes the roots and their children up to a defined level
+                (number of levels being an adaptable parameter). This allows removal of more general, and less
+                meaningful, entities in the ontology. For example, levels set to 2 will remove the roots and one
+                level of their descendants.
+            </p>
+            <p>
+                <strong>Linear Branch Collapser Pruner:</strong> Removes linear branches within the graph; only
+                nodes with one parent and one child can be removed. Either a chosen number of nodes (n) in the
+                linear branch will be kept, or all intermediate nodes in the branch can be removed (set n = 0).
+                E.g., n = 3 will keep every third node in the branch.
+            </p>
+            <p>
+                <strong>High P-Value Branch Pruner:</strong> Removes branches from the graph that only contain
+                nodes with a p-value greater than 0.05 (this value can be changed). A node with a higher p-value
+                will still be kept if it has at least one descendant with a p-value lower than the threshold.
+            </p>
+            <p>
+                <strong>Zero-degree Pruner:</strong> Removes nodes that have no connections with other nodes; that
+                is, nodes with a total degree of zero.
+            </p>
+            <!-- The text above is copied directly from the ChEBI-N ReadMe -->
+        </div>
+
+        <h4 class="mb-2 mt-3">
+            <button class="btn info-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#looping-strategy-info" aria-expanded="false" aria-controls="looping-strategy-info">
+                <i class="fa fa-chevron-right info-toggle-icon"></i> Looping pruning strategy
+            </button>
+        </h4>
+        <div class="collapse" id="looping-strategy-info">
+            <p>
+                The looping pruning strategy is applied by default. There is first a pre-loop phase where pruners are applied once, and then a loop phase where pruners are
+                applied in a loop until no more changes are made. Since the pruners are predefined, the manual pruning selections are ignored when the looping strategy is chosen.
+            </p>
+            <p>
+                <strong>Plain Enrichment Pruning Strategy:</strong> The pre-loop phase applies the high p-value
+                branch pruner (with a threshold of 0.05), the linear branch collapser pruner (with n = 0), and the
+                root children pruner (levels = 2). The loop phase applies the high p-value branch pruner (with a
+                threshold of 0.05), the linear branch collapser pruner (with n = 0), and the zero-degree vertex
+                pruner. The chosen p-value correction method (Benjamini-Hochberg by default) is applied once, before pruning.
+            </p>
+            <!-- The text above is copied directly from the ChEBI-N ReadMe -->
         </div>
 
         <div class="home-logo">

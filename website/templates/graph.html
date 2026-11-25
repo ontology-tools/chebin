@@ -14,7 +14,25 @@
 
 {% block nav_items %}
 
-<li class="nav-item dropdown">
+{% if results %}
+<li class="nav-item">
+    <a class="nav-link results-tab active" href="#graph" data-tab="graph" aria-current="page">
+        <i class="fa fa-diagram-project"></i> Graph
+    </a>
+</li>
+<li class="nav-item">
+    <a class="nav-link results-tab" href="#table" data-tab="table">
+        <i class="fa fa-table"></i> Table
+    </a>
+</li>
+<li class="nav-item">
+    <a class="nav-link download-csv" href="#">
+        <i class="fa fa-file-csv"></i> Download CSV
+    </a>
+</li>
+{% endif %}
+
+<li class="nav-item dropdown graph-only">
     <a class="nav-link dropdown-toggle" href="#" id="exportDropdown" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
         <i class="fa fa-download"></i> Export
     </a>
@@ -32,7 +50,7 @@
     </ul>
 </li>
 
-<li class="nav-item dropdown">
+<li class="nav-item dropdown graph-only">
     <a class="nav-link dropdown-toggle" href="#" id="layoutDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
         <i class="fa fa-sitemap"></i> Layout
     </a>
@@ -44,7 +62,7 @@
     </ul>
 </li>
 
-<li class="nav-item dropdown">
+<li class="nav-item dropdown graph-only">
     <a class="nav-link dropdown-toggle" href="#" id="showHideDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
         <i class="fa fa-eye"></i> Show/Hide
     </a>
@@ -72,6 +90,16 @@
 
 {% block body %}
 
+<div id="graph-pane">
+{% if entry_summary and entry_summary.not_analysed %}
+{% set es = entry_summary %}
+<div id="not-analysed-banner" class="alert alert-warning alert-dismissible mb-0" role="alert">
+    <strong>Not everything you submitted was analysed:</strong>
+    {{ es.not_analysed }} of {{ es.submitted }} entr{{ 'y was' if es.submitted == 1 else 'ies were' }} left out.
+    <a href="#table" class="alert-link" id="not-analysed-details">Details</a>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
 <div class="graph-wrapper">
 
     <div id="cy"></div>
@@ -152,6 +180,13 @@
         </div>
     </div>
 </div>
+</div>
+
+{% if results %}
+<div id="table-pane" hidden>
+{% include "_results_table.html" %}
+</div>
+{% endif %}
 
 <script>
 
@@ -1240,92 +1275,7 @@
                     </div>
                     <hr class="my-3" style="opacity: 0.3;">
 
-                    <!-- LOOPING PRUNING METHOD -->
-                    <div class="mb-3">
-                        <h6>Looping Pruning Method:</h6>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="looping_prune_method" id="plain_enrich" value="plain_enrich"
-                            {% if pruning.get('method') == 'plain_enrich' %} checked {% endif %} required>
-                            <label class="form-check-label" for="plain_enrich">
-                                Plain enrichment pruning strategy
-                                <small class="d-block text-muted">(no further selections needed)</small>
-                            </label>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="looping_prune_method" id="no_loop_prune" value="no_loop_prune"
-                            {% if pruning.get('method') == 'custom' %} checked {% endif %}>
-                            <label class="form-check-label" for="no_loop_prune">
-                                No looping pruning
-                                <small class="d-block text-muted">(customise pruning options below)</small>
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- P-VALUE CORRECTION METHOD -->
-                    <div class="mb-3">
-                        <label for="p_value_correction_method" class="form-label">p-value correction method:</label>
-                        <select name="p_value_correction_method" id="p_value_correction_method" class="form-select">
-                            <option value="benjamini_hochberg" {% if correction_method.get('benjamini_hochberg_correct') %} selected {% endif %}>Benjamini-Hochberg</option>
-                            <option value="bonferroni" {% if correction_method.get('bonferroni_correct') %} selected {% endif %}>Bonferroni</option>
-                            <option value="none" {% if not correction_method.get('bonferroni_correct') and not correction_method.get('benjamini_hochberg_correct') %} selected {% endif %}>None</option>
-                        </select>
-                    </div>
-
-                    <!-- ROOT CHILDREN PRUNE -->
-                    <div class="mb-3">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="root_children_prune" id="root_children_prune" value="true"
-                            {% if pruning.get('root_children_prune') %} checked {% endif %}>
-                            <label class="form-check-label" for="root_children_prune">
-                                Root-children pruning
-                            </label>
-                        </div>
-                        <div class="ms-4 mt-2">
-                            <label for="levels" class="form-label small text-muted">Levels (to prune including root):</label>
-                            <input type="number" name="levels" id="levels" min="0" value="{{ pruning.get('levels', 2) }}" class="form-control" style="max-width:100px;">
-                        </div>
-                    </div>
-
-                    <!-- LINEAR BRANCH PRUNE -->
-                    <div class="mb-3">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="linear_branch_prune" id="linear_branch_prune" value="true"
-                            {% if pruning.get('linear_branch_prune') %} checked {% endif %}>
-                            <label class="form-check-label" for="linear_branch_prune">
-                                Linear branch pruning
-                            </label>
-                        </div>
-                        <div class="ms-4 mt-2">
-                            <label for="linear_branch_n" class="form-label small text-muted">n (keep every n:th node):</label>
-                            <input type="number" name="linear_branch_n" id="linear_branch_n" min="0" value="{{ pruning.get('linear_branch_n', 2) }}" class="form-control" style="max-width:100px;">
-                        </div>
-                    </div>
-
-                    <!-- HIGH P-VALUE PRUNE -->
-                    <div class="mb-3">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="high_p_value_prune" id="high_p_value_prune" value="true"
-                            {% if pruning.get('high_p_value_prune') %} checked {% endif %}>
-                            <label class="form-check-label" for="high_p_value_prune">
-                                High p-value pruning
-                            </label>
-                        </div>
-                        <div class="ms-4 mt-2">
-                            <label for="p_value_threshold" class="form-label small text-muted">p-value threshold:</label>
-                            <input type="number" name="p_value_threshold" id="p_value_threshold" step="0.01" min="0" max="1" value="{{ pruning.get('p_value_threshold', 0.05) }}" class="form-control" style="max-width:100px;">
-                        </div>
-                    </div>
-
-                    <!-- ZERO DEGREE PRUNE -->
-                    <div class="mb-3">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="zero_degree_prune" id="zero_degree_prune" value="true"
-                            {% if pruning.get('zero_degree_prune') %} checked {% endif %}>
-                            <label class="form-check-label" for="zero_degree_prune">
-                                Zero-degree pruning
-                            </label>
-                        </div>
-                    </div>
+                    {% include "_analysis_options.html" %}
                     <hr class="my-3" style="opacity: 0.3;">
 
                     <!-- SMILES HANDLING OPTIONS -->
@@ -1373,7 +1323,73 @@
     #pruningModal .modal-dialog {
         max-width: 600px;
     }
+    /* The warning sits over the top of the graph, outside .graph-wrapper so the
+       standalone export (tools/build_standalone_graph_template.py) leaves it out. */
+    #graph-pane {
+        position: relative;
+    }
+    #not-analysed-banner {
+        position: absolute;
+        top: 28px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 1000;
+        max-width: min(90%, 720px);
+    }
 </style>
+
+<script>
+    // Graph | Table tabs. Kept out of the main graph script, which the
+    // standalone export lifts on its own.
+    (function () {
+        const graphPane = document.getElementById('graph-pane');
+        const tablePane = document.getElementById('table-pane');
+        if (!tablePane) {
+            return;
+        }
+        function showTab(tab) {
+            const table = tab === 'table';
+            graphPane.hidden = table;
+            tablePane.hidden = !table;
+            document.querySelectorAll('.graph-only').forEach(function (el) {
+                el.hidden = table;
+            });
+            document.querySelectorAll('.results-tab').forEach(function (link) {
+                const active = link.dataset.tab === tab;
+                link.classList.toggle('active', active);
+                if (active) {
+                    link.setAttribute('aria-current', 'page');
+                } else {
+                    link.removeAttribute('aria-current');
+                }
+            });
+            if (!table) {
+                // Cytoscape re-measures its container on window resize.
+                window.dispatchEvent(new Event('resize'));
+            }
+        }
+        document.querySelectorAll('.results-tab').forEach(function (link) {
+            link.addEventListener('click', function (e) {
+                e.preventDefault();
+                showTab(link.dataset.tab);
+            });
+        });
+        const details = document.getElementById('not-analysed-details');
+        if (details) {
+            details.addEventListener('click', function (e) {
+                e.preventDefault();
+                showTab('table');
+                const box = document.getElementById('not-analysed');
+                if (box) {
+                    box.scrollIntoView({ block: 'start' });
+                }
+            });
+        }
+        if (window.location.hash === '#table') {
+            showTab('table');
+        }
+    })();
+</script>
 
 <script>
     // Initialize Bootstrap popovers

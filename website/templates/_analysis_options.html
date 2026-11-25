@@ -1,0 +1,85 @@
+{#- Pruning and p-value correction options, shared by the submit page's
+    "Advanced options" and the Settings dialog on the results page.
+
+    Takes the last-used settings when there are any (`pruning`, `correction_method`,
+    as stored in the session); otherwise looping pruning and Benjamini-Hochberg are
+    selected. The manual pruners only apply without looping pruning, so they are
+    disabled while it is selected. -#}
+{% set pruning = pruning or {} %}
+{% set correction_flags = correction_method or {'benjamini_hochberg_correct': True} %}
+{% set looping = pruning.get('method', 'plain_enrich') != 'custom' %}
+<div class="analysis-options">
+    <h6>Pruning</h6>
+    <div class="mb-3">
+        <div class="form-check">
+            <input class="form-check-input" type="radio" name="looping_prune_method" id="plain_enrich" value="plain_enrich" {% if looping %}checked{% endif %}>
+            <label class="form-check-label" for="plain_enrich">
+                Looping pruning: Plain Enrichment Pruning Strategy (the manual pruning options below are <span class="text-nowrap">ignored)
+                    <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Plain Enrichment Pruning Strategy" data-bs-content="The pre-loop phase applies the high p-value branch pruner (threshold 0.05), the linear branch collapser pruner (n = 0), and the root children pruner (levels = 2). The loop-phase applies the high p-value branch pruner (threshold 0.05), the linear branch collapser pruner (n = 0), and the zero-degree vertex pruner. Pruning only changes which classes are shown; it never changes a p-value.">🛈</button></span>
+            </label>
+        </div>
+        <div class="form-check">
+            <input class="form-check-input" type="radio" name="looping_prune_method" id="no_loop_prune" value="no_loop_prune" {% if not looping %}checked{% endif %}>
+            <label class="form-check-label" for="no_loop_prune">
+                No looping pruning (choose the pruning options <span class="text-nowrap">below)
+                    <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="No Looping Pruning" data-bs-content="Choose this option to disable looping pruning and choose pruning options manually below. The chosen pruners will be applied one time each.">🛈</button></span>
+            </label>
+        </div>
+    </div>
+
+    <fieldset class="manual-pruners ms-4 mb-3" {% if looping %}disabled{% endif %}>
+        <div class="form-check form-switch mb-1">
+            <input type="checkbox" name="root_children_prune" value="true" class="form-check-input" id="root_children_prune" {% if pruning.get('root_children_prune') %}checked{% endif %}>
+            <label for="root_children_prune" class="form-check-label">Root Children Pruner</label>
+        </div>
+        <div class="mb-3 ms-4">
+            <label for="levels" class="form-label small text-muted">Levels (levels to prune including root):</label>
+            <input type="number" name="levels" id="levels" value="{{ pruning.get('levels', 2) }}" min="0" class="form-control" style="max-width:150px;">
+        </div>
+
+        <div class="form-check form-switch mb-1">
+            <input type="checkbox" name="linear_branch_prune" value="true" class="form-check-input" id="linear_branch_prune" {% if pruning.get('linear_branch_prune') %}checked{% endif %}>
+            <label for="linear_branch_prune" class="form-check-label">Linear Branch Collapser Pruning</label>
+        </div>
+        <div class="mb-3 ms-4">
+            <label for="linear_branch_n" class="form-label small text-muted">n (keeps every n:th node in the branch; n = 0 removes all intermediate nodes):</label>
+            <input type="number" name="linear_branch_n" id="linear_branch_n" value="{{ pruning.get('linear_branch_n', 2) }}" min="0" class="form-control" style="max-width:150px;">
+        </div>
+
+        <div class="form-check form-switch mb-1">
+            <input type="checkbox" name="high_p_value_prune" value="true" class="form-check-input" id="high_p_value_prune" {% if pruning.get('high_p_value_prune') %}checked{% endif %}>
+            <label for="high_p_value_prune" class="form-check-label">High p-value Branch Pruner</label>
+        </div>
+        <div class="mb-3 ms-4">
+            <label for="p_value_threshold" class="form-label small text-muted">p-value threshold (a node with a higher p-value is kept if it has a descendant below the threshold):</label>
+            <input type="number" name="p_value_threshold" id="p_value_threshold" value="{{ pruning.get('p_value_threshold', 0.05) }}" step="0.01" min="0" max="1" class="form-control" style="max-width:150px;">
+        </div>
+
+        <div class="form-check form-switch mb-1">
+            <input type="checkbox" name="zero_degree_prune" value="true" class="form-check-input" id="zero_degree_prune" {% if pruning.get('zero_degree_prune') %}checked{% endif %}>
+            <label for="zero_degree_prune" class="form-check-label">Zero-degree pruning</label>
+        </div>
+    </fieldset>
+
+    <h6>p-value correction</h6>
+    <div class="mb-3">
+        <label for="p_value_correction_method" class="form-label small text-muted">Applied once, before pruning, separately for structure and role classes:</label>
+        <select name="p_value_correction_method" id="p_value_correction_method" class="form-select" style="max-width: 300px;">
+            <option value="benjamini_hochberg" {% if correction_flags.get('benjamini_hochberg_correct') %}selected{% endif %}>Benjamini-Hochberg</option>
+            <option value="bonferroni" {% if correction_flags.get('bonferroni_correct') and not correction_flags.get('benjamini_hochberg_correct') %}selected{% endif %}>Bonferroni</option>
+            <option value="none" {% if not correction_flags.get('bonferroni_correct') and not correction_flags.get('benjamini_hochberg_correct') %}selected{% endif %}>None</option>
+        </select>
+    </div>
+</div>
+
+<script>
+    // The manual pruners only apply without looping pruning.
+    document.querySelectorAll('.analysis-options').forEach(function (options) {
+        const pruners = options.querySelector('.manual-pruners');
+        options.querySelectorAll('input[name="looping_prune_method"]').forEach(function (radio) {
+            radio.addEventListener('change', function () {
+                pruners.disabled = options.querySelector('#plain_enrich').checked;
+            });
+        });
+    });
+</script>

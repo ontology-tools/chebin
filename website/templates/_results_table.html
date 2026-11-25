@@ -1,7 +1,5 @@
-{% extends "base.html" %}
-
-{% block head %}
-<title>Enrichment Results</title>
+{#- The results table, its summary and the CSV download: the Table tab of the
+    results page (graph.html). Needs the context run_analysis passes. -#}
 <style>
 .muted-log {
     color: #6c757d;
@@ -22,9 +20,6 @@
     margin-top: 0.5rem;
 }
 </style>
-{% endblock %}
-
-{% block body %}
 <div class="page-container">
 <h3 class="mt-4 mb-3">Enrichment Analysis Results</h3>
 <p>Removed classes are specified below the results table.</p>
@@ -45,7 +40,7 @@
 </p>
 {% endif %}
 {% if unrecognised_entries or lookup_unreachable_entries or lookup_error_entries or too_general_excluded or unresolved_smiles or unlinked_inputs %}
-<div class="alert alert-warning not-analysed" role="alert">
+<div class="alert alert-warning not-analysed" id="not-analysed" role="alert">
     <h4 class="alert-heading">Not everything you submitted was analysed</h4>
     {% if unrecognised_entries %}
     {% set n = unrecognised_entries | length %}
@@ -108,18 +103,9 @@
 </div>
 {% endif %}
 
-<a href="#" id="downloadCsv" class="btn btn-teal"
-    style="margin:20px 5px 20px 0;">
+<a href="#" class="btn btn-teal download-csv" style="margin:20px 0;">
     Download Results (CSV)
 </a>
-
-<a href="{{url_for('graph')}}" class="btn btn-primary"
-    style="margin:20px 0 20px 5px;">
-    View Graph
-</a>
-
-
-<br><br>
 <h4 class="mt-4 mb-3">Results Table</h4>
 {% set correction = results.get('correction') or {} %}
 {% set method_labels = {'benjamini_hochberg': 'Benjamini-Hochberg', 'bonferroni': 'Bonferroni', 'none': 'None'} %}
@@ -270,7 +256,7 @@
 {% endif %}
 
 <script>
-document.getElementById('downloadCsv').addEventListener('click', function(e) {
+function downloadResultsCsv(e) {
     e.preventDefault();
 
     // Create CSV content
@@ -310,9 +296,11 @@ document.getElementById('downloadCsv').addEventListener('click', function(e) {
     a.click();
     document.body.removeChild(a);
     window.URL.revokeObjectURL(url);
+}
+// The table tab and the navbar both have a download button.
+document.querySelectorAll('.download-csv').forEach(function (button) {
+    button.addEventListener('click', downloadResultsCsv);
 });
 </script>
 
 </div>
-
-{% endblock %}

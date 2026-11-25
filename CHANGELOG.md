@@ -45,6 +45,14 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Simpler website workflow. The submit page is the only input page: the pruning
+  and correction options are under a collapsed "Advanced options" section, with
+  the looping pruning strategy and Benjamini-Hochberg selected by default, and
+  the structure hierarchy and full background are preselected, so one click runs
+  the analysis. The results open on the graph, with the results table in a
+  second tab; a banner on the graph says when not everything submitted was
+  analysed. Re-running with new settings returns to the graph. The separate
+  pruning page is gone.
 - p-values are corrected once, over every tested class, before any pruning.
   Pruning only decides which classes are shown and never changes a p-value or
   the number of tests. Root-children and linear-branch pruning no longer remove
@@ -57,6 +65,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Changing how unmapped SMILES or InChI are handled under Settings on the graph
+  page had no effect: the choice was sent but never read.
 - ChEBI IDs that yield no chemical structure to analyse (roles, IDs that don't
   exist, old IDs) were dropped without any message, so a run could silently
   analyse fewer inputs than were submitted. They are now reported.
