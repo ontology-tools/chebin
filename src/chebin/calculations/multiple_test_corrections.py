@@ -65,6 +65,11 @@ def benjamini_hochberg_fdr_correction(enrichment_results):
 
 CORRECTION_METHODS = ("benjamini_hochberg", "bonferroni", "none")
 DEFAULT_CORRECTION_METHOD = "benjamini_hochberg"
+CORRECTION_METHOD_LABELS = {
+    "benjamini_hochberg": "Benjamini-Hochberg",
+    "bonferroni": "Bonferroni",
+    "none": "None",
+}
 
 
 def correction_method_from_flags(bonferroni_correct, benjamini_hochberg_correct):

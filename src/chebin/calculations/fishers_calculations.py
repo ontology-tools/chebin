@@ -10,6 +10,7 @@ from chebin.calculations.chebi_ids import CHEBI_IRI_PREFIX, to_chebi_iri
 from chebin.calculations.data_files import load_data_files
 from chebin.calculations.log_utils import describe
 from chebin.calculations.multiple_test_corrections import (
+    CORRECTION_METHOD_LABELS,
     DEFAULT_CORRECTION_METHOD,
     apply_correction,
     correction_method_from_flags,
@@ -26,6 +27,7 @@ from chebin.calculations.visualizations_and_pruning import (
     create_graph_with_roles_and_structures,
     high_p_value_branch_pruner,
     id_to_name,
+    id_to_plain_name,
     linear_branch_collapser_pruner_remove_less,
     root_children_pruner,
     zero_degree_pruner,
@@ -398,27 +400,70 @@ def print_enrichment_results(enrichment_results):
 
 
 CSV_COLUMNS = [
-    "class",
+    "name",
     "chebi_id",
     "hierarchy",
     "p_value",
     "p_value_corrected",
-    "n_tests",
-    "correction_method",
     "shown_in_graph",
 ]
+
+# Hierarchies in the order they are listed in the CSV header.
+_HIERARCHY_ORDER = ("structure", "role")
+
+
+def correction_header_lines(enrichment_results: dict) -> list[str]:
+    """Describe the correction in "# "-prefixed lines for the top of the CSV.
+
+    The method and the number of tests are the same for every class in a
+    hierarchy, so they are written once here rather than in every row, e.g.
+
+        # Correction method: Benjamini-Hochberg
+        # Tests in correction: structure 71, role 286
+    """
+    rows = list(enrichment_results.values())
+    methods = {row["correction_method"] for row in rows if row.get("correction_method")}
+    if not methods:
+        return []
+    method = ", ".join(sorted(methods))
+    lines = [f"# Correction method: {CORRECTION_METHOD_LABELS.get(method, method)}"]
+    if method != "none":
+        n_tests = {}
+        for row in rows:
+            if row.get("n_tests") is not None:
+                n_tests.setdefault(row.get("hierarchy", "structure"), row["n_tests"])
+        ordered = sorted(
+            n_tests,
+            key=lambda h: (
+                _HIERARCHY_ORDER.index(h)
+                if h in _HIERARCHY_ORDER
+                else len(_HIERARCHY_ORDER),
+                h,
+            ),
+        )
+        lines.append(
+            "# Tests in correction: "
+            + ", ".join(f"{hierarchy} {n_tests[hierarchy]}" for hierarchy in ordered),
+        )
+    return lines
 
 
 def write_enrichment_csv(enrichment_results: dict, csv_path: str) -> None:
     """Write results to CSV; pass results["all_tested_results"] to include hidden classes.
 
-    Besides the p-values, each row records which hierarchy the class was corrected
-    in, how many tests that correction covered, the method, and whether the class
-    is shown in the graph, so the export says exactly what was corrected for.
+    The file starts with "# " lines giving the correction method and the number
+    of tests per hierarchy (see `correction_header_lines`), followed by one row
+    per class with its name, ChEBI ID, hierarchy, raw and corrected p-value and
+    whether it is shown in the graph. Read it with
+    `pandas.read_csv(path, comment="#")`.
     """
     df = pd.DataFrame(list(enrichment_results.values()))
     columns = [col for col in CSV_COLUMNS if col in df.columns]
-    df[columns].to_csv(csv_path, index=False)
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+        f.writelines(
+            line + "\n" for line in correction_header_lines(enrichment_results)
+        )
+        df[columns].to_csv(f, index=False)
 
 
 def package_results(
@@ -449,6 +494,7 @@ def package_results(
     for cls, vals in enrichment_results.items():
         is_shown = cls not in all_removed_nodes and graph.has_node(cls)
         vals["chebi_id"] = cls.rsplit("/", 1)[-1].replace("_", ":")
+        vals["name"] = id_to_plain_name(cls)
         vals["shown_in_graph"] = is_shown
         name = id_to_name(cls)
         all_tested[name] = vals

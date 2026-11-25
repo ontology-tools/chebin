@@ -282,8 +282,19 @@ Every `run_*` function returns a `results` dict with:
 - `study_set` and `removed_nodes`
 
 The CSV written by `csv_output_path` (and downloaded from the website) contains
-every tested class with the columns `class`, `chebi_id`, `hierarchy`, `p_value`,
-`p_value_corrected`, `n_tests`, `correction_method` and `shown_in_graph`.
+every tested class. It starts with two lines giving the correction method and
+the number of tests per hierarchy, which are the same for every class in a
+hierarchy:
+
+```text
+# Correction method: Benjamini-Hochberg
+# Tests in correction: structure 234, role 180
+name,chebi_id,hierarchy,p_value,p_value_corrected,shown_in_graph
+```
+
+The website download uses the same layout with readable column titles. Read the
+file with `pandas.read_csv(path, comment="#")`, or skip the lines starting with
+`#`.
 
 ### Visualisation
 
@@ -512,14 +523,16 @@ candidate adjusted value. To guarantee that adjusted p-values remain monotonic
 with rank, each value is then replaced by the minimum of itself and all
 candidate values computed for the less significant (higher-ranked) p-values.
 
-**When and over what the correction is applied.** Every class reachable from the
-study set is tested, and the correction is applied once, before any pruning.
-Pruning only decides which classes are shown in the graph, so it never changes a
-p-value or the number of tests corrected for. Structure and role classes are two
-separate families of hypotheses and are corrected separately: a structure
-class's corrected p-value is the same whether or not roles are analysed. The
-results record, for every class, its hierarchy, the number of tests in its
-correction (`n_tests`) and the method used.
+**When and over what the correction is applied.** Every structure class above a
+study-set compound, and every role that at least one study-set compound has, is
+tested, and the correction is applied once, before any pruning. Pruning only
+decides which classes are shown in the graph, so it never changes a p-value or
+the number of tests corrected for. Structure and role classes are two separate
+families of hypotheses and are corrected separately: a structure class's
+corrected p-value is the same whether or not roles are analysed. The results
+record, for every class, its hierarchy, the number of tests in its correction
+(`n_tests`) and the method used; the CSV gives the method and the test counts
+once, at the top.
 
 ### Pruning Strategies
 

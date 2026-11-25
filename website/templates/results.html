@@ -233,16 +233,25 @@ document.getElementById('downloadCsv').addEventListener('click', function(e) {
         return '"' + String(value).replace(/"/g, '""') + '"';
     }
 
-    let csv = 'Class,ChEBI ID,Hierarchy,Raw p-value,Corrected p-value,Tests in correction,Correction method,Shown in graph\n';
+    // The method and the number of tests are the same for every class in a
+    // hierarchy, so they go once at the top rather than in every row.
+    let csv = '';
+    {% if correction %}
+    csv += {{ ('# Correction method: ' ~ method_labels.get(correction.method, correction.method)) | tojson }} + '\n';
+    {% if correction.method != 'none' %}
+    {% set n_test_parts = [] %}
+    {% for hierarchy, count in correction.n_tests.items() %}{% set _ = n_test_parts.append(hierarchy ~ ' ' ~ count) %}{% endfor %}
+    csv += {{ ('# Tests in correction: ' ~ n_test_parts | join(', ')) | tojson }} + '\n';
+    {% endif %}
+    {% endif %}
+    csv += 'Name,ChEBI ID,Hierarchy,Raw p-value,Corrected p-value,Shown in graph\n';
 
     {% for item in (results.get('all_tested_results') or results.enrichment_results).values() %}
-    csv += csvField({{ item.class | tojson }}) + ',' +
+    csv += csvField({{ (item.get('name') or item.class) | tojson }}) + ',' +
         csvField({{ (item.get('chebi_id') or '') | tojson }}) + ',' +
         csvField({{ (item.get('hierarchy') or '') | tojson }}) + ',' +
         '{{ "%.4e"|format(item.p_value) }},' +
         '{% if item.get("p_value_corrected") is not none %}{{ "%.4e"|format(item.p_value_corrected) }}{% else %}N/A{% endif %},' +
-        '{{ item.get("n_tests", "") }},' +
-        csvField({{ (item.get('correction_method') or '') | tojson }}) + ',' +
         '{{ "yes" if item.get("shown_in_graph") else "no" }}\n';
     {% endfor %}
 

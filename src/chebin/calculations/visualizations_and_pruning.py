@@ -61,6 +61,16 @@ def id_to_name(class_id: str) -> str:
     return f"{name} ({display_id})" if name else display_id
 
 
+def id_to_plain_name(class_id: str) -> str:
+    """Return a ChEBI class's name without its ID, or the ID if it has no name.
+
+    Like `id_to_name`, but "ascorbic acid" rather than "ascorbic acid
+    (CHEBI:15377)", for tables that list the ID in a column of its own.
+    """
+    class_id = class_id.removeprefix("http://purl.obolibrary.org/obo/")
+    return _load_id_to_name_map().get(class_id) or class_id.replace("_", ":", 1)
+
+
 def strip_prefix(class_id: str) -> str:
     """
     Remove OBO namespace prefix from class IRI.

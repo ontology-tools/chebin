@@ -15,9 +15,11 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   and `correction`, with the correction method and the number of tests per
   hierarchy.
 - The CSV export (website download and `csv_output_path`) contains every tested
-  class with the columns `class`, `chebi_id`, `hierarchy`, `p_value`,
-  `p_value_corrected`, `n_tests`, `correction_method` and `shown_in_graph`, so
-  it records exactly what was corrected for.
+  class with the columns `name`, `chebi_id`, `hierarchy`, `p_value`,
+  `p_value_corrected` and `shown_in_graph`, and starts with `#` lines giving the
+  correction method and the number of tests per hierarchy, so it records exactly
+  what was corrected for. The name column now holds the name only, since the ID
+  has its own column; read the file with `pandas.read_csv(path, comment="#")`.
 - The results page states the correction method and how many structure and role
   classes it was applied over.
 - The plain enrichment strategy functions take `correction_method`

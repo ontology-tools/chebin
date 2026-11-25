@@ -171,13 +171,39 @@ class TestPackageResults:
         packaged = _packaged()
         out = tmp_path / "results.csv"
         write_enrichment_csv(packaged["all_tested_results"], str(out))
-        with open(out) as f:
-            rows = list(csv.DictReader(f))
+        lines = out.read_text().splitlines()
+        # Method and test counts are written once, at the top.
+        assert lines[:2] == [
+            "# Correction method: Benjamini-Hochberg",
+            "# Tests in correction: structure 2, role 1",
+        ]
+        rows = list(csv.DictReader(lines[2:]))
         assert list(rows[0].keys()) == CSV_COLUMNS
         assert len(rows) == 3
         hidden = [r for r in rows if r["shown_in_graph"] == "False"]
         assert len(hidden) == 1
-        assert {r["n_tests"] for r in rows if r["hierarchy"] == "structure"} == {"2"}
+        # The name column holds the name only; the ID has its own column.
+        assert not any(r["name"].endswith(f"({r['chebi_id']})") for r in rows)
+        assert {r["chebi_id"] for r in rows} == {"CHEBI:100", "CHEBI:101", "CHEBI:900"}
+
+    def test_csv_without_correction_has_no_test_count(self, tmp_path):
+        results, summary = apply_correction(_results([0.01], [0.02]), "none")
+        packaged = package_results([], results, set(), nx.DiGraph(), summary)
+        out = tmp_path / "results.csv"
+        write_enrichment_csv(packaged["all_tested_results"], str(out))
+        lines = out.read_text().splitlines()
+        assert lines[0] == "# Correction method: None"
+        assert lines[1].startswith("name,")
+
+    def test_csv_reads_with_pandas_comment_option(self, tmp_path):
+        import pandas as pd
+
+        packaged = _packaged()
+        out = tmp_path / "results.csv"
+        write_enrichment_csv(packaged["all_tested_results"], str(out))
+        df = pd.read_csv(out, comment="#")
+        assert list(df.columns) == CSV_COLUMNS
+        assert len(df) == 3
 
 
 # --------------------------------------------------------------------------
@@ -323,7 +349,7 @@ class TestFisherPruningInvariance:
             csv_output_path=str(out),
         )
         with open(out) as f:
-            rows = list(csv.DictReader(f))
+            rows = list(csv.DictReader(line for line in f if not line.startswith("#")))
         assert len(rows) == len(results["all_tested_results"])
         assert any(r["shown_in_graph"] == "False" for r in rows)
 
