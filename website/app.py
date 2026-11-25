@@ -14,6 +14,7 @@ from chebin.calculations.fishers_calculations import (
     run_enrichment_analysis,
     run_enrichment_analysis_plain_enrich_pruning_strategy,
 )
+from chebin.calculations.multiple_test_corrections import correction_method_from_flags
 from chebin.calculations.predicted_parents import LEAF_EXPANSION_LIMIT
 from chebin.calculations.smiles_lookup import convert_smiles_to_chebi, is_smiles
 from chebin.calculations.visualizations_and_pruning import graph_to_cytoscape_json
@@ -381,11 +382,12 @@ def run_analysis():
         session["expand_background"] = bool(request.form.get("expand_background"))
 
     # Keep the correction selection stable across re-runs.
+    # Benjamini-Hochberg is the default whenever no choice has been made yet.
     previous_correction = session.get(
         "correction_method",
         {
             "bonferroni_correct": False,
-            "benjamini_hochberg_correct": False,
+            "benjamini_hochberg_correct": True,
         },
     )
     method = request.form.get("p_value_correction_method")
@@ -397,13 +399,19 @@ def run_analysis():
         bonferroni_correct = previous_correction.get("bonferroni_correct", False)
         benjamini_hochberg_correct = previous_correction.get(
             "benjamini_hochberg_correct",
-            False,
+            True,
         )
 
     session["correction_method"] = {
         "bonferroni_correct": bonferroni_correct,
         "benjamini_hochberg_correct": benjamini_hochberg_correct,
     }
+    # The plain enrichment strategy takes the method by name; it used to ignore
+    # the user's choice and always apply Benjamini-Hochberg.
+    correction_method = correction_method_from_flags(
+        bonferroni_correct,
+        benjamini_hochberg_correct,
+    )
 
     background = session.get("background")
     looping_prune_method = request.form.get("looping_prune_method")
@@ -419,6 +427,7 @@ def run_analysis():
                     run_weighted_enrichment_analysis_plain_enrich_pruning_strategy(
                         weights_dict,
                         classification=session.get("classification") or "structural",
+                        correction_method=correction_method,
                     )
                 )
             else:
@@ -426,6 +435,7 @@ def run_analysis():
                     run_enrichment_analysis_plain_enrich_pruning_strategy(
                         studyset_list,
                         classification=session.get("classification") or "structural",
+                        correction_method=correction_method,
                     )
                 )
             # Save JSON representation of pruned_G in session for graph visualization
@@ -459,6 +469,7 @@ def run_analysis():
                 ) = run_weighted_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
                     weights_dict,
                     classification=session.get("classification") or "structural",
+                    correction_method=correction_method,
                     narrow_background_leaves_json=background,
                     expand_background=session.get("expand_background", True),
                 )
@@ -471,6 +482,7 @@ def run_analysis():
                 ) = run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
                     studyset_list,
                     classification=session.get("classification") or "structural",
+                    correction_method=correction_method,
                     narrow_background_leaves_json=background,
                     expand_background=session.get("expand_background", True),
                 )
@@ -625,7 +637,10 @@ def graph():
     session_id = session.get("session_id")
     graph_file = f"graph_{session_id}.json" if session_id else "graph.json"
     pruning = session.get("pruning", {})
-    correction_method = session.get("correction_method", {})
+    correction_method = session.get(
+        "correction_method",
+        {"bonferroni_correct": False, "benjamini_hochberg_correct": True},
+    )
     classification = session.get("classification", "structural")
     background = session.get("background", "full")
     return render_template(

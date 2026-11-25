@@ -86,6 +86,22 @@
 
 <br><br>
 <h4 class="mt-4 mb-3">Results Table</h4>
+{% set correction = results.get('correction') or {} %}
+{% set method_labels = {'benjamini_hochberg': 'Benjamini-Hochberg', 'bonferroni': 'Bonferroni', 'none': 'None'} %}
+{% if correction %}
+<p class="muted-log">
+    {% if correction.method == 'none' %}
+    No p-value correction was applied.
+    {% else %}
+    p-values were corrected with {{ method_labels.get(correction.method, correction.method) }} over
+    {%- for hierarchy, count in correction.n_tests.items() %}
+    {{- ',' if not loop.first and not loop.last else (' and' if loop.last and not loop.first else '') }} {{ count }} {{ hierarchy }} classes
+    {%- endfor %}.
+    {% endif %}
+    The correction was applied once, before pruning; pruning only changes which classes are shown.
+    The table lists the shown classes; the CSV download includes all tested classes.
+</p>
+{% endif %}
 <div class="table-wrapper">
 <table cellpadding="10" cellspacing="0" class="table table-striped table-bordered results-table mb-0">
     <caption class="visually-hidden">Enrichment analysis results ordered by p-value</caption>
@@ -217,12 +233,17 @@ document.getElementById('downloadCsv').addEventListener('click', function(e) {
         return '"' + String(value).replace(/"/g, '""') + '"';
     }
 
-    let csv = 'Class,Raw p-value,Corrected p-value\n';
+    let csv = 'Class,ChEBI ID,Hierarchy,Raw p-value,Corrected p-value,Tests in correction,Correction method,Shown in graph\n';
 
-    {% for item in results.enrichment_results.values() %}
+    {% for item in (results.get('all_tested_results') or results.enrichment_results).values() %}
     csv += csvField({{ item.class | tojson }}) + ',' +
+        csvField({{ (item.get('chebi_id') or '') | tojson }}) + ',' +
+        csvField({{ (item.get('hierarchy') or '') | tojson }}) + ',' +
         '{{ "%.4e"|format(item.p_value) }},' +
-    '{% if item.get("p_value_corrected") is not none %}{{ "%.4e"|format(item.p_value_corrected) }}{% else %}N/A{% endif %}\n';
+        '{% if item.get("p_value_corrected") is not none %}{{ "%.4e"|format(item.p_value_corrected) }}{% else %}N/A{% endif %},' +
+        '{{ item.get("n_tests", "") }},' +
+        csvField({{ (item.get('correction_method') or '') | tojson }}) + ',' +
+        '{{ "yes" if item.get("shown_in_graph") else "no" }}\n';
     {% endfor %}
 
     // Create download

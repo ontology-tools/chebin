@@ -8,6 +8,40 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Every `run_*` function now also returns `all_tested_results`, with every
+  tested class including those hidden by pruning (each with `shown_in_graph`),
+  and `correction`, with the correction method and the number of tests per
+  hierarchy.
+- The CSV export (website download and `csv_output_path`) contains every tested
+  class with the columns `class`, `chebi_id`, `hierarchy`, `p_value`,
+  `p_value_corrected`, `n_tests`, `correction_method` and `shown_in_graph`, so
+  it records exactly what was corrected for.
+- The results page states the correction method and how many structure and role
+  classes it was applied over.
+- The plain enrichment strategy functions take `correction_method`
+  (`"benjamini_hochberg"`, the default, `"bonferroni"` or `"none"`).
+
+### Changed
+
+- p-values are corrected once, over every tested class, before any pruning.
+  Pruning only decides which classes are shown and never changes a p-value or
+  the number of tests. Root-children and linear-branch pruning no longer remove
+  classes from the tested set, and the plain enrichment strategy no longer
+  recomputes Benjamini-Hochberg over the surviving classes on each loop
+  iteration, which made corrected p-values too small.
+- Structure and role classes are corrected separately, as two families of
+  hypotheses, so a structure class's corrected p-value no longer depends on
+  whether roles were analysed.
+
+### Fixed
+
+- The plain enrichment strategy ignored the chosen correction method and always
+  applied Benjamini-Hochberg. It now uses the chosen method.
+- The website fell back to no correction when no method had been chosen;
+  Benjamini-Hochberg is now the default everywhere.
+
 ## [1.1.0] - 2026-10-09
 
 ### Added

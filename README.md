@@ -262,11 +262,28 @@ what each option means):
   | `zero_degree_prune`          | `False`                             | Apply the [Zero-degree Pruner](#pruning-strategies)                                                                                                                                                 |
   | `classification`             | `"structural"`                      | Which part of the ontology to run on: `"structural"`, `"functional"`, or `"full"` (see [Background](#background))                                                                                   |
   | `print_results`              | `False`                             | Print a p-value table to stdout                                                                                                                                                                     |
-  | `csv_output_path`            | `None`                              | If given, write the results table to this CSV path                                                                                                                                                  |
+  | `csv_output_path`            | `None`                              | If given, write all tested classes to this CSV path (see [Results](#results))                                                                                                                       |
 
 The `_plain_enrich_pruning_strategy` functions don't take the individual
 `*_prune` toggles --- the plain strategy always applies its fixed pruner
 sequence --- but still take `levels`, `n`, and `p_value_threshold` to tune it.
+Instead of the two correction flags they take `correction_method`:
+`"benjamini_hochberg"` (default), `"bonferroni"` or `"none"`.
+
+#### Results
+
+Every `run_*` function returns a `results` dict with:
+
+- `enrichment_results`: the classes shown in the graph (name -> result)
+- `all_tested_results`: every tested class, including those hidden by pruning,
+  with `shown_in_graph`
+- `correction`: the method and the number of tests per hierarchy, e.g.
+  `{"method": "benjamini_hochberg", "n_tests": {"structure": 234, "role": 180}}`
+- `study_set` and `removed_nodes`
+
+The CSV written by `csv_output_path` (and downloaded from the website) contains
+every tested class with the columns `class`, `chebi_id`, `hierarchy`, `p_value`,
+`p_value_corrected`, `n_tests`, `correction_method` and `shown_in_graph`.
 
 ### Visualisation
 
@@ -495,6 +512,15 @@ candidate adjusted value. To guarantee that adjusted p-values remain monotonic
 with rank, each value is then replaced by the minimum of itself and all
 candidate values computed for the less significant (higher-ranked) p-values.
 
+**When and over what the correction is applied.** Every class reachable from the
+study set is tested, and the correction is applied once, before any pruning.
+Pruning only decides which classes are shown in the graph, so it never changes a
+p-value or the number of tests corrected for. Structure and role classes are two
+separate families of hypotheses and are corrected separately: a structure
+class's corrected p-value is the same whether or not roles are analysed. The
+results record, for every class, its hierarchy, the number of tests in its
+correction (`n_tests`) and the method used.
+
 ### Pruning Strategies
 
 Pruning options are available to make the graph less cluttered. The following
@@ -533,9 +559,9 @@ until no more changes are made. The looping option is:
   p-value branch pruner (with a threshold of 0.05), the linear branch collapser
   pruner (with n = 0), and the root children pruner (levels = 2). The loop phase
   applies the high p-value branch pruner (with a threshold of 0.05), the branch
-  collapser pruner and the zero-degree vertex pruner. Benjamini-Hochberg is used
-  as the p-value correction method, and is recomputed over the surviving classes
-  on each loop iteration.
+  collapser pruner and the zero-degree vertex pruner. The chosen correction
+  method (Benjamini-Hochberg by default) is applied once, before pruning; the
+  loop uses those fixed corrected p-values and never recomputes them.
 
 ### Calculations
 
@@ -549,8 +575,10 @@ from https://ftp.ncbi.nlm.nih.gov/pub/qmbpmn/SaddleSum/src/. The code was
 translated from C to Python.
 
 After the calculations have been carried out, a table of the raw and corrected
-p-values is provided. Below the table, further information is available --- for
-example, which nodes were removed by pruning.
+p-values of the shown classes is provided, together with the correction method
+and the number of tests corrected for. The CSV download contains all tested
+classes, including those hidden by pruning. Below the table, further information
+is available --- for example, which nodes were removed by pruning.
 
 ### The Graph
 

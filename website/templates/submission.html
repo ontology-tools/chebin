@@ -26,9 +26,9 @@
             <div class="form-check">
                 <input class="form-check-input" type="radio" name="looping_prune_method" id="plain_enrich" value="plain_enrich" required>
                 <label class="form-check-label" for="plain_enrich">
-                    Looping pruning: Plain Enrichment Pruning Strategy (make no further selections below)
+                    Looping pruning: Plain Enrichment Pruning Strategy (the pruning options below are ignored; the correction method is used)
                 </label>
-                <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Plain Enrichment Pruning Strategy" data-bs-content="The pre-loop phase applies the high p-value branch pruner (threshold 0.05), the linear branch collapser pruner (n = 0), and the root children pruner (levels = 2). The loop-phase applies the high p-value branch pruner (threshold 0.05), the linear branch collapser pruner (n = 0), and the zero-degree vertex pruner. Benjamini-Hochberg is used as the P-value correction method.">
+                <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Plain Enrichment Pruning Strategy" data-bs-content="The pre-loop phase applies the high p-value branch pruner (threshold 0.05), the linear branch collapser pruner (n = 0), and the root children pruner (levels = 2). The loop-phase applies the high p-value branch pruner (threshold 0.05), the linear branch collapser pruner (n = 0), and the zero-degree vertex pruner. The chosen p-value correction (Benjamini-Hochberg by default) is applied once, before pruning.">
                     🛈
                 </button>
             </div>
@@ -123,6 +123,8 @@
         </h4>
         <div class="collapse" id="pruning-methods-info">
             <p>
+                Pruning only changes which classes are shown in the graph. The p-values of all classes are
+                calculated and corrected once, before any pruning, so pruning never changes a p-value.
                 If you manually choose which pruning strategies to apply, they will be implemented once each. The options are the following:
             </p>
             <p>
@@ -157,14 +159,14 @@
         <div class="collapse" id="looping-strategy-info">
             <p>
                 For the looping pruning strategy, there is first a pre-loop phase where pruners are applied once, and then a loop phase where pruners are
-                applied in a loop until no more changes are made. Since the methods are already predefined, no further selections are needed (and will be ignored) when choosing the looping pruning strategy.
+                applied in a loop until no more changes are made. Since the pruners are already predefined, the individual pruning selections are ignored when choosing the looping pruning strategy; the chosen correction method is still used.
             </p>
             <p>
                 <strong>Plain Enrichment Pruning Strategy:</strong> The pre-loop phase applies the high p-value
                 branch pruner (with a threshold of 0.05), the linear branch collapser pruner (with n = 0), and the
                 root children pruner (levels = 2). The loop phase applies the high p-value branch pruner (with a
                 threshold of 0.05), the linear branch collapser pruner (with n = 0), and the zero-degree vertex
-                pruner. Benjamini-Hochberg is used as the p-value correction method.
+                pruner. The chosen p-value correction method (Benjamini-Hochberg by default) is applied once, before pruning.
             </p>
             <!-- The text above is copied directly from the ChEBI-N ReadMe -->
         </div>

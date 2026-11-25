@@ -28,12 +28,14 @@ from chebin.calculations.fishers_calculations import (
     get_ancestors_for_inputs,
     get_leaves,
     normalize_id,
+    package_results,
     print_enrichment_results,
     write_enrichment_csv,
 )
 from chebin.calculations.multiple_test_corrections import (
-    benjamini_hochberg_fdr_correction,
-    bonferroni_correction,
+    DEFAULT_CORRECTION_METHOD,
+    apply_correction,
+    correction_method_from_flags,
 )
 from chebin.calculations.pre_fishers_calculations import (
     count_removed_classes_for_class,
@@ -648,6 +650,7 @@ def get_weighted_enrichment_values(
                 "n_bg_leaves": n_bg_leaves,
                 "odds_ratio": float("inf") if n_ss_annotated > 0 else 0.0,
                 "p_value": p_value,
+                "hierarchy": "structure",
             }
 
     if classification in ["functional", "full"] and studyset_ancestors_roles:
@@ -677,6 +680,7 @@ def get_weighted_enrichment_values(
                 "n_bg_leaves": n_bg_leaves,
                 "odds_ratio": float("inf") if n_ss_annotated > 0 else 0.0,
                 "p_value": p_value,
+                "hierarchy": "role",
             }
 
     saddler.log_fallback_summary()
@@ -767,6 +771,7 @@ def get_weighted_enrichment_values_narrow(
                 "n_bg_leaves": n_bg_leaves,
                 "odds_ratio": float("inf") if n_ss_annotated > 0 else 0.0,
                 "p_value": p_value,
+                "hierarchy": "structure",
             }
 
     if classification in ["functional", "full"] and studyset_ancestors_roles:
@@ -797,6 +802,7 @@ def get_weighted_enrichment_values_narrow(
                 "n_bg_leaves": n_bg_leaves,
                 "odds_ratio": float("inf") if n_ss_annotated > 0 else 0.0,
                 "p_value": p_value,
+                "hierarchy": "role",
             }
 
     saddler.log_fallback_summary()
@@ -1077,6 +1083,8 @@ def run_weighted_enrichment_analysis(
     pruned_G = G.copy()
     all_removed_nodes = set()
 
+    # Root-children and linear-branch pruning only change the displayed graph;
+    # the tested classes come from the unpruned graph G below.
     pruning_before_enrichment = root_children_prune or linear_branch_prune
     if pruning_before_enrichment:
         if root_children_prune:
@@ -1101,7 +1109,7 @@ def run_weighted_enrichment_analysis(
 
         structural_nodes_for_enrichment, role_nodes_for_enrichment = (
             _split_graph_nodes_for_enrichment(
-                pruned_G.nodes(),
+                G.nodes(),
                 studyset_ancestors_roles,
             )
         )
@@ -1116,7 +1124,7 @@ def run_weighted_enrichment_analysis(
     else:
         structural_nodes_for_enrichment, role_nodes_for_enrichment = (
             _split_graph_nodes_for_enrichment(
-                pruned_G.nodes(),
+                G.nodes(),
                 studyset_ancestors_roles,
             )
         )
@@ -1143,14 +1151,16 @@ def run_weighted_enrichment_analysis(
     )
     _print_non_finite_pvalue_diagnostics(enrichment_results, "post-raw-enrichment")
 
-    if bonferroni_correct:
-        print("Applying Bonferroni correction...")
-        enrichment_results, _ = bonferroni_correction(enrichment_results)
-        _print_non_finite_pvalue_diagnostics(enrichment_results, "post-bonferroni")
-    elif benjamini_hochberg_correct:
-        print("Applying Benjamini-Hochberg FDR correction...")
-        enrichment_results = benjamini_hochberg_fdr_correction(enrichment_results)
-        _print_non_finite_pvalue_diagnostics(enrichment_results, "post-bh")
+    # Corrected once, over every tested class, before any p-value pruning.
+    correction_method = correction_method_from_flags(
+        bonferroni_correct,
+        benjamini_hochberg_correct,
+    )
+    print(f"Applying p-value correction: {correction_method}")
+    enrichment_results, correction_summary = apply_correction(
+        enrichment_results,
+        correction_method,
+    )
 
     if high_p_value_prune:
         print(f"High p-value pruner, threshold={p_value_threshold}")
@@ -1164,9 +1174,6 @@ def run_weighted_enrichment_analysis(
             f"High p-value pruning: {time.time() - t0:.2f}s, removed {len(removed_nodes)}",
         )
         all_removed_nodes.update(removed_nodes)
-        for cls in removed_nodes:
-            enrichment_results.pop(cls, None)
-
     if zero_degree_prune:
         print("Zero-degree pruner activated...")
         t0 = time.time()
@@ -1175,25 +1182,22 @@ def run_weighted_enrichment_analysis(
             f"Zero-degree pruning: {time.time() - t0:.2f}s, removed {len(removed_nodes)}",
         )
         all_removed_nodes.update(removed_nodes)
-        for cls in removed_nodes:
-            enrichment_results.pop(cls, None)
-
     # print("Final weighted enrichment results:")
     # print_enrichment_results(enrichment_results)
     print(f"Total removed nodes: {len(all_removed_nodes)}")
     _print_non_finite_pvalue_diagnostics(enrichment_results, "final-post-pruning")
 
-    results = {
-        "study_set": [id_to_name(c) for c in studyset_leaves],
-        "removed_nodes": [id_to_name(c) for c in all_removed_nodes],
-        "enrichment_results": {
-            id_to_name(cls): vals for cls, vals in enrichment_results.items()
-        },
-    }
+    results = package_results(
+        studyset_leaves,
+        enrichment_results,
+        all_removed_nodes,
+        pruned_G,
+        correction_summary,
+    )
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["enrichment_results"], csv_output_path)
+        write_enrichment_csv(results["all_tested_results"], csv_output_path)
 
     return results, pruned_G
 
@@ -1251,6 +1255,7 @@ def run_weighted_enrichment_analysis_plain_enrich_pruning_strategy(
     levels: int = 2,
     n: int = 0,
     p_value_threshold: float = 0.05,
+    correction_method: str = DEFAULT_CORRECTION_METHOD,
     classification: str = "structural",
     print_results: bool = False,
     csv_output_path: str | None = None,
@@ -1272,6 +1277,8 @@ def run_weighted_enrichment_analysis_plain_enrich_pruning_strategy(
         levels: Distance threshold for root children pruning (default: 2).
         n: Node count threshold for linear branch pruning (default: 0, disabled).
         p_value_threshold: P-value cutoff for high p-value pruning (default: 0.05).
+        correction_method: "benjamini_hochberg" (default), "bonferroni" or "none".
+            Applied once, separately to structure and role classes, before pruning.
         classification: Ontology classification type: "structural" or "functional"
             (default: "structural").
         print_results: Print a results table to stdout before returning (bool, default False).
@@ -1347,7 +1354,12 @@ def run_weighted_enrichment_analysis_plain_enrich_pruning_strategy(
     # print("Enrichment results (raw):")
     # print_enrichment_results(enrichment_results)
 
-    enrichment_results = benjamini_hochberg_fdr_correction(enrichment_results)
+    # Corrected once, over every tested class, before any pruning. The loop
+    # below only hides nodes; it never recomputes the correction.
+    enrichment_results, correction_summary = apply_correction(
+        enrichment_results,
+        correction_method,
+    )
     # print("After BH correction:")
     # print_enrichment_results(enrichment_results)
 
@@ -1390,7 +1402,6 @@ def run_weighted_enrichment_analysis_plain_enrich_pruning_strategy(
             for cls, vals in enrichment_results.items()
             if cls not in all_removed_nodes and G.has_node(cls)
         }
-        current_enrichment = benjamini_hochberg_fdr_correction(current_enrichment)
 
         G, removed_nodes = high_p_value_branch_pruner(
             G,
@@ -1408,17 +1419,17 @@ def run_weighted_enrichment_analysis_plain_enrich_pruning_strategy(
         first_iteration = False
 
     print(f"Total removed nodes: {len(all_removed_nodes)}")
-    results = {
-        "study_set": [id_to_name(c) for c in studyset_leaves],
-        "removed_nodes": [id_to_name(c) for c in all_removed_nodes],
-        "enrichment_results": {
-            id_to_name(cls): vals for cls, vals in current_enrichment.items()
-        },
-    }
+    results = package_results(
+        studyset_leaves,
+        enrichment_results,
+        all_removed_nodes,
+        G,
+        correction_summary,
+    )
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["enrichment_results"], csv_output_path)
+        write_enrichment_csv(results["all_tested_results"], csv_output_path)
 
     return results, G
 
@@ -1566,6 +1577,8 @@ def run_weighted_narrow_background_enrichment_analysis(
     pruned_G = G.copy()
     all_removed_nodes = set()
 
+    # Root-children and linear-branch pruning only change the displayed graph;
+    # the tested classes come from the unpruned graph G below.
     pruning_before_enrichment = root_children_prune or linear_branch_prune
     if pruning_before_enrichment:
         if root_children_prune:
@@ -1590,7 +1603,7 @@ def run_weighted_narrow_background_enrichment_analysis(
 
     structural_nodes_for_enrichment, role_nodes_for_enrichment = (
         _split_graph_nodes_for_enrichment(
-            pruned_G.nodes(),
+            G.nodes(),
             studyset_ancestors_roles,
         )
     )
@@ -1616,14 +1629,16 @@ def run_weighted_narrow_background_enrichment_analysis(
     )
     _print_non_finite_pvalue_diagnostics(enrichment_results, "post-raw-enrichment")
 
-    if bonferroni_correct:
-        print("Applying Bonferroni correction...")
-        enrichment_results, _ = bonferroni_correction(enrichment_results)
-        _print_non_finite_pvalue_diagnostics(enrichment_results, "post-bonferroni")
-    elif benjamini_hochberg_correct:
-        print("Applying Benjamini-Hochberg FDR correction...")
-        enrichment_results = benjamini_hochberg_fdr_correction(enrichment_results)
-        _print_non_finite_pvalue_diagnostics(enrichment_results, "post-bh")
+    # Corrected once, over every tested class, before any p-value pruning.
+    correction_method = correction_method_from_flags(
+        bonferroni_correct,
+        benjamini_hochberg_correct,
+    )
+    print(f"Applying p-value correction: {correction_method}")
+    enrichment_results, correction_summary = apply_correction(
+        enrichment_results,
+        correction_method,
+    )
 
     if high_p_value_prune:
         print(f"High p-value pruner, threshold={p_value_threshold}")
@@ -1637,9 +1652,6 @@ def run_weighted_narrow_background_enrichment_analysis(
             f"High p-value pruning: {time.time() - t0:.2f}s, removed {len(removed_nodes)}",
         )
         all_removed_nodes.update(removed_nodes)
-        for cls in removed_nodes:
-            enrichment_results.pop(cls, None)
-
     if zero_degree_prune:
         print("Zero-degree pruner activated...")
         t0 = time.time()
@@ -1648,25 +1660,22 @@ def run_weighted_narrow_background_enrichment_analysis(
             f"Zero-degree pruning: {time.time() - t0:.2f}s, removed {len(removed_nodes)}",
         )
         all_removed_nodes.update(removed_nodes)
-        for cls in removed_nodes:
-            enrichment_results.pop(cls, None)
-
     # print("Final weighted enrichment results:")
     # print_enrichment_results(enrichment_results)
     print(f"Total removed nodes: {len(all_removed_nodes)}")
     _print_non_finite_pvalue_diagnostics(enrichment_results, "final-post-pruning")
 
-    results = {
-        "study_set": [id_to_name(c) for c in studyset_leaves],
-        "removed_nodes": [id_to_name(c) for c in all_removed_nodes],
-        "enrichment_results": {
-            id_to_name(cls): vals for cls, vals in enrichment_results.items()
-        },
-    }
+    results = package_results(
+        studyset_leaves,
+        enrichment_results,
+        all_removed_nodes,
+        pruned_G,
+        correction_summary,
+    )
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["enrichment_results"], csv_output_path)
+        write_enrichment_csv(results["all_tested_results"], csv_output_path)
 
     return results, pruned_G, leaves_to_expand_background, parents_to_expand_background
 
@@ -1732,6 +1741,7 @@ def run_weighted_narrow_background_enrichment_analysis_plain_enrich_pruning_stra
     levels: int = 2,
     n: int = 0,
     p_value_threshold: float = 0.05,
+    correction_method: str = DEFAULT_CORRECTION_METHOD,
     classification: str = "structural",
     narrow_background_leaves_json: str | None = None,
     expand_background: bool = True,
@@ -1749,6 +1759,8 @@ def run_weighted_narrow_background_enrichment_analysis_plain_enrich_pruning_stra
         levels: Distance threshold for root children pruning (default: 2).
         n: Node count threshold for linear branch pruning (default: 0, disabled).
         p_value_threshold: P-value cutoff for high p-value pruning (default: 0.05).
+        correction_method: "benjamini_hochberg" (default), "bonferroni" or "none".
+            Applied once, separately to structure and role classes, before pruning.
         classification: "structural" or "functional" (default: "structural").
         narrow_background_leaves_json: Path to JSON file with restricted leaf set
             (defaults to human_entities_leaves.json in the configured data folder).
@@ -1832,7 +1844,12 @@ def run_weighted_narrow_background_enrichment_analysis_plain_enrich_pruning_stra
     # print("Enrichment results (raw):")
     # print_enrichment_results(enrichment_results)
 
-    enrichment_results = benjamini_hochberg_fdr_correction(enrichment_results)
+    # Corrected once, over every tested class, before any pruning. The loop
+    # below only hides nodes; it never recomputes the correction.
+    enrichment_results, correction_summary = apply_correction(
+        enrichment_results,
+        correction_method,
+    )
     # print("After BH correction:")
     # print_enrichment_results(enrichment_results)
 
@@ -1875,7 +1892,6 @@ def run_weighted_narrow_background_enrichment_analysis_plain_enrich_pruning_stra
             for cls, vals in enrichment_results.items()
             if cls not in all_removed_nodes and G.has_node(cls)
         }
-        current_enrichment = benjamini_hochberg_fdr_correction(current_enrichment)
 
         G, removed_nodes = high_p_value_branch_pruner(
             G,
@@ -1893,17 +1909,17 @@ def run_weighted_narrow_background_enrichment_analysis_plain_enrich_pruning_stra
         first_iteration = False
 
     print(f"Total removed nodes: {len(all_removed_nodes)}")
-    results = {
-        "study_set": [id_to_name(c) for c in studyset_leaves],
-        "removed_nodes": [id_to_name(c) for c in all_removed_nodes],
-        "enrichment_results": {
-            id_to_name(cls): vals for cls, vals in current_enrichment.items()
-        },
-    }
+    results = package_results(
+        studyset_leaves,
+        enrichment_results,
+        all_removed_nodes,
+        G,
+        correction_summary,
+    )
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["enrichment_results"], csv_output_path)
+        write_enrichment_csv(results["all_tested_results"], csv_output_path)
 
     return results, G, leaves_to_expand_background, parents_to_expand_background
 

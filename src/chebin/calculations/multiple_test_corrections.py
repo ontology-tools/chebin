@@ -61,3 +61,74 @@ def benjamini_hochberg_fdr_correction(enrichment_results):
             info["p_value_corrected"] = None
 
     return enrichment_results
+
+
+CORRECTION_METHODS = ("benjamini_hochberg", "bonferroni", "none")
+DEFAULT_CORRECTION_METHOD = "benjamini_hochberg"
+
+
+def correction_method_from_flags(bonferroni_correct, benjamini_hochberg_correct):
+    """Translate the older pair of boolean flags into a correction method name.
+
+    Benjamini-Hochberg wins if both flags are set, matching the warning the run
+    functions print in that case.
+    """
+    if benjamini_hochberg_correct:
+        return "benjamini_hochberg"
+    if bonferroni_correct:
+        return "bonferroni"
+    return "none"
+
+
+def apply_correction(enrichment_results, method=DEFAULT_CORRECTION_METHOD):
+    """Correct p-values once, separately for each hierarchy, in place.
+
+    Each result carries a ``hierarchy`` ("structure" or "role"; results without
+    one count as "structure"). The structure and role classes are two separate
+    families of hypotheses, so each family is corrected on its own: a structure
+    class's corrected p-value does not depend on whether roles were analysed.
+
+    Every class with a p-value gets ``n_tests`` (the size of its family) and
+    ``correction_method``. With "none", ``p_value_corrected`` is not set, so
+    pruning and display fall back to the raw p-value as before.
+
+    This must be called once, on every tested class, before any pruning: the
+    corrected values are then fixed and pruning only decides what is shown.
+
+    Returns:
+        tuple: (enrichment_results, summary) where summary is
+            {"method": method, "n_tests": {hierarchy: number of tests}}.
+    """
+    if method not in CORRECTION_METHODS:
+        raise ValueError(
+            f"Unknown correction method {method!r}; expected one of {CORRECTION_METHODS}.",
+        )
+
+    families = {}
+    for cls, info in enrichment_results.items():
+        families.setdefault(info.get("hierarchy", "structure"), {})[cls] = info
+
+    n_tests_by_family = {}
+    for family, members in families.items():
+        tested = {
+            cls: info for cls, info in members.items() if info["p_value"] is not None
+        }
+        n_tests = len(tested)
+        n_tests_by_family[family] = n_tests
+
+        if method == "benjamini_hochberg":
+            # Updates the shared result dicts in place.
+            benjamini_hochberg_fdr_correction(members)
+        elif method == "bonferroni":
+            for info in members.values():
+                raw_p = info["p_value"]
+                info["p_value_corrected"] = (
+                    None if raw_p is None else min(raw_p * n_tests, 1.0)
+                )
+
+        for info in tested.values():
+            info["n_tests"] = n_tests
+            info["correction_method"] = method
+
+    summary = {"method": method, "n_tests": n_tests_by_family}
+    return enrichment_results, summary
