@@ -39,6 +39,10 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The plain enrichment strategy ignored the chosen correction method and always
   applied Benjamini-Hochberg. It now uses the chosen method.
+- The plain enrichment strategy for the weighted, narrow-background and weighted
+  narrow-background analyses now applies the linear-branch collapser in its
+  loop, as the Fisher version and the documentation already did. It had been
+  left disabled in those copies, so they showed more intermediate classes.
 - The website fell back to no correction when no method had been chosen;
   Benjamini-Hochberg is now the default everywhere.
 

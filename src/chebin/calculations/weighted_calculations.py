@@ -1411,6 +1411,10 @@ def run_weighted_enrichment_analysis_plain_enrich_pruning_strategy(
         all_removed_nodes.update(removed_nodes)
         print(f"High p-value pruner removed: {len(removed_nodes)}")
 
+        G, removed_nodes = linear_branch_collapser_pruner_remove_less(G, n)
+        all_removed_nodes.update(removed_nodes)
+        print(f"Linear branch pruner removed: {len(removed_nodes)}")
+
         G, removed_nodes = zero_degree_pruner(G)
         all_removed_nodes.update(removed_nodes)
         print(f"Zero-degree pruner removed: {len(removed_nodes)}")
@@ -1900,6 +1904,10 @@ def run_weighted_narrow_background_enrichment_analysis_plain_enrich_pruning_stra
         )
         all_removed_nodes.update(removed_nodes)
         print(f"High p-value pruner removed: {len(removed_nodes)}")
+
+        G, removed_nodes = linear_branch_collapser_pruner_remove_less(G, n)
+        all_removed_nodes.update(removed_nodes)
+        print(f"Linear branch pruner removed: {len(removed_nodes)}")
 
         G, removed_nodes = zero_degree_pruner(G)
         all_removed_nodes.update(removed_nodes)
