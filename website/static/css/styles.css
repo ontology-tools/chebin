@@ -178,8 +178,8 @@ body:has(.graph-wrapper) .site-footer {
   background-color: rgba(255, 255, 255, 0.12);
 }
 
-/* Graph | Table switch on the results page: one joined control, with the open
-   view filled in teal. */
+/* Graph | Table switch on the results page: the two views between vertical
+   lines, with the open one filled in teal. */
 .navbar .view-switch-item {
   display: flex;
   align-items: center;
@@ -188,9 +188,8 @@ body:has(.graph-wrapper) .site-footer {
 
 .navbar .view-switch {
   display: inline-flex;
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
+  border-left: 1px solid rgba(255, 255, 255, 0.6);
+  border-right: 1px solid rgba(255, 255, 255, 0.6);
 }
 
 .navbar .view-switch .results-tab {
