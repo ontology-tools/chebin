@@ -603,11 +603,11 @@ translated from C to Python.
 After the calculations have been carried out, the results page opens on the
 graph. The **Table** tab next to it gives the raw and corrected p-values of the
 shown classes, together with the correction method and the number of tests
-corrected for. The CSV download (in the Table tab and in the menu bar) contains
-all tested classes, including those hidden by pruning. Below the table, further
-information is available --- for example, which nodes were removed by pruning.
-If not everything you submitted could be analysed, a warning is shown on the
-graph, with a link to the details in the Table tab.
+corrected for. The CSV download in the Table tab contains all tested classes,
+including those hidden by pruning. Below the table, further information is
+available --- for example, which nodes were removed by pruning. If not
+everything you submitted could be analysed, a warning is shown on the graph,
+with a link to the details in the Table tab.
 
 ### The Graph
 

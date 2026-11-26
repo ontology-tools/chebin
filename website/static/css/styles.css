@@ -178,6 +178,47 @@ body:has(.graph-wrapper) .site-footer {
   background-color: rgba(255, 255, 255, 0.12);
 }
 
+/* Graph | Table switch on the results page: one joined control, with the open
+   view filled in teal. */
+.navbar .view-switch-item {
+  display: flex;
+  align-items: center;
+  margin: 0 0.5rem;
+}
+
+.navbar .view-switch {
+  display: inline-flex;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.navbar .view-switch .results-tab {
+  color: rgba(255, 255, 255, 0.82);
+  padding: 0.35rem 0.9rem;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.navbar .view-switch .results-tab + .results-tab {
+  border-left: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+.navbar .view-switch .results-tab:hover {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.navbar .view-switch .results-tab.active {
+  color: #ffffff;
+  background-color: var(--teal);
+}
+
+.navbar .view-switch .results-tab:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -3px;
+}
+
 .navbar .dropdown-menu {
   background-color: #ffffff;
   border-color: var(--border);

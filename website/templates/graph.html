@@ -15,20 +15,18 @@
 {% block nav_items %}
 
 {% if results %}
-<li class="nav-item">
-    <a class="nav-link results-tab active" href="#graph" data-tab="graph" aria-current="page">
-        <i class="fa fa-diagram-project"></i> Graph
-    </a>
-</li>
-<li class="nav-item">
-    <a class="nav-link results-tab" href="#table" data-tab="table">
-        <i class="fa fa-table"></i> Table
-    </a>
-</li>
-<li class="nav-item">
-    <a class="nav-link download-csv" href="#">
-        <i class="fa fa-file-csv"></i> Download CSV
-    </a>
+<li class="nav-item view-switch-item">
+    <!-- One joined control, so Graph and Table read as two views of the same
+         results; the open one is filled in teal. The CSV download is in the
+         Table tab only, so it isn't confused with the graph's Export menu. -->
+    <div class="view-switch" role="group" aria-label="Results view">
+        <a class="results-tab active" href="#graph" data-tab="graph" aria-current="page">
+            <i class="fa fa-diagram-project"></i> Graph
+        </a>
+        <a class="results-tab" href="#table" data-tab="table">
+            <i class="fa fa-table"></i> Table
+        </a>
+    </div>
 </li>
 {% endif %}
 
