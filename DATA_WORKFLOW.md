@@ -456,3 +456,15 @@ Output: `data/lotus/backgrounds/<name>_leaves.json` with
   own leaves, so the number of leaves per compound is known
 - `counts`, the LOTUS download date, the Chebifier model alias and the build
   time
+
+### Index the taxa for the website search
+
+```bash
+python -m chebin.preparing_data.lotus.taxon_index
+```
+
+For every taxon with at least 100 LOTUS compounds, `data/lotus/taxon_index.csv`
+gives what `build_background` would actually produce after the 150-leaf cap:
+`n_compounds`, `n_compounds_with_leaves` and `n_leaves`, plus names, rank and
+kingdom. Takes about a minute; `jobs/run_lotus_all.sh` runs it after the
+mapping.

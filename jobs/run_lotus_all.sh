@@ -10,8 +10,8 @@
 #SBATCH --time=48:00:00
 #SBATCH --account metabolinkai
 
-# Download all of LOTUS, then map every structure to ChEBI (local match,
-# then ChEBI Lookup / Chebifier on the API).
+# Download all of LOTUS, map every structure to ChEBI (local match, then
+# ChEBI Lookup / Chebifier on the API), then index the taxa for the website.
 #
 # The mapping is resumable: if the job stops (time limit, crash), submit it
 # again and it continues where it left off, retrying failed requests. The
@@ -50,6 +50,9 @@ python -m chebin.preparing_data.lotus.map_structures \
     --lotus-dir "$LOTUS_DIR" \
     --workers "$WORKERS" \
     --smiles-order "$SMILES_ORDER"
+
+echo "== Indexing taxa for the website search ($(date))"
+python -m chebin.preparing_data.lotus.taxon_index --lotus-dir "$LOTUS_DIR"
 
 END=$(date +%s)
 echo "Done at $(date), total $(((END - START) / 3600))h$((((END - START) % 3600) / 60))m"

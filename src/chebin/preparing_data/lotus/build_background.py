@@ -35,6 +35,7 @@ import re
 import sys
 import time
 from collections import Counter
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -97,6 +98,78 @@ def _slug(text: str) -> str:
     return re.sub(r"[^0-9a-z]+", "_", text.casefold()).strip("_")
 
 
+class LeafExpander:
+    """Turn a compound's cached ChEBI IDs into its leaves (current rules).
+
+    Loads the ChEBI files once; ``expand`` is then called per compound.
+    """
+
+    def __init__(self, data_dir: str | Path = "data") -> None:
+        data_dir = Path(data_dir)
+        with open(data_dir / "chebi_replaced_by_map.json", encoding="utf-8") as f:
+            self.replaced_by: dict[str, str] = json.load(f)
+        with open(data_dir / "chebi_parent_map.json", encoding="utf-8") as f:
+            self.parent_map = json.load(f)
+        with open(
+            data_dir / "class_to_leaf_descendants_map.json",
+            encoding="utf-8",
+        ) as f:
+            self.class_to_leaves = json.load(f)
+        self.leaf_iris = set(
+            pd.read_csv(
+                data_dir / "removed_leaf_classes_with_smiles.csv",
+                usecols=["IRI"],
+            )["IRI"].dropna(),
+        )
+        self.depth_memo: dict[str, int] = {}
+        self.ids_replaced = 0
+        self.over_cap_classes: Counter[str] = Counter()
+
+    def expand(self, chebi_id_values: Iterable[object]) -> dict:
+        """Expand ``|``-separated ChEBI ID strings (one per InChIKey).
+
+        Returns ``status`` plus, when known, ``chebi_ids``, ``leaves``,
+        ``n_leaves``, ``over_cap_ids`` and ``n_leaves_over_cap``.
+        """
+        chebi_ids: list[str] = []
+        for value in chebi_id_values:
+            for chebi_id in _ids(value):
+                if chebi_id in self.replaced_by:
+                    chebi_id = self.replaced_by[chebi_id]
+                    self.ids_replaced += 1
+                if chebi_id not in chebi_ids:
+                    chebi_ids.append(chebi_id)
+        if not chebi_ids:
+            return {"status": "unresolved"}
+
+        iris = [IRI_PREFIX + chebi_id for chebi_id in chebi_ids]
+        if len(iris) > 1:
+            iris = filter_chebifier_parents(iris, self.parent_map, memo=self.depth_memo)
+        result: dict = {"chebi_ids": [iri.removeprefix(IRI_PREFIX) for iri in iris]}
+
+        leaves: set[str] = set()
+        capped: list[str] = []
+        n_over_cap = 0
+        for iri in iris:
+            if iri in self.leaf_iris:
+                leaves.add(iri)
+                continue
+            descendants = self.class_to_leaves.get(iri, [])
+            if len(descendants) > LEAF_EXPANSION_LIMIT:
+                capped.append(iri.removeprefix(IRI_PREFIX))
+                self.over_cap_classes[iri.removeprefix(IRI_PREFIX)] += 1
+                n_over_cap += len(descendants)
+            else:
+                leaves.update(descendants)
+        if capped:
+            result.update(over_cap_ids=capped, n_leaves_over_cap=n_over_cap)
+        if leaves:
+            result.update(status="ok", n_leaves=len(leaves), leaves=sorted(leaves))
+        else:
+            result["status"] = "over_cap" if capped else "unknown_id"
+        return result
+
+
 def build_background(
     taxon: str,
     lotus_dir: str | Path = "data/lotus",
@@ -131,24 +204,9 @@ def build_background(
         json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
     )
 
-    # --- ChEBI data
-    with open(data_dir / "chebi_replaced_by_map.json", encoding="utf-8") as f:
-        replaced_by = json.load(f)
-    with open(data_dir / "chebi_parent_map.json", encoding="utf-8") as f:
-        parent_map = json.load(f)
-    with open(data_dir / "class_to_leaf_descendants_map.json", encoding="utf-8") as f:
-        class_to_leaves = json.load(f)
-    leaf_iris = set(
-        pd.read_csv(data_dir / "removed_leaf_classes_with_smiles.csv", usecols=["IRI"])[
-            "IRI"
-        ].dropna(),
-    )
-
-    depth_memo: dict[str, int] = {}
+    expander = LeafExpander(data_dir)
     entries: dict[str, dict] = {}
     narrow_leaves: set[str] = set()
-    ids_replaced = 0
-    over_cap_classes: Counter[str] = Counter()
 
     for compound in sorted(compounds):
         keys = inchikeys.get(compound, [])
@@ -159,47 +217,8 @@ def build_background(
             entries[f"Q{compound}"] = {**entry, "status": "not_mapped"}
             continue
         entry["source"] = "|".join(sorted(set(rows.loc[mapped, "source"])))
-
-        chebi_ids: list[str] = []
-        for value in rows.loc[mapped, "chebi_ids"]:
-            for chebi_id in _ids(value):
-                if chebi_id in replaced_by:
-                    chebi_id = replaced_by[chebi_id]
-                    ids_replaced += 1
-                if chebi_id not in chebi_ids:
-                    chebi_ids.append(chebi_id)
-        if not chebi_ids:
-            entries[f"Q{compound}"] = {**entry, "status": "unresolved"}
-            continue
-
-        iris = [IRI_PREFIX + chebi_id for chebi_id in chebi_ids]
-        if len(iris) > 1:
-            iris = filter_chebifier_parents(iris, parent_map, memo=depth_memo)
-        entry["chebi_ids"] = [iri.removeprefix(IRI_PREFIX) for iri in iris]
-
-        leaves: set[str] = set()
-        capped: list[str] = []
-        for iri in iris:
-            if iri in leaf_iris:
-                leaves.add(iri)
-                continue
-            descendants = class_to_leaves.get(iri, [])
-            if len(descendants) > LEAF_EXPANSION_LIMIT:
-                capped.append(iri.removeprefix(IRI_PREFIX))
-                over_cap_classes[iri.removeprefix(IRI_PREFIX)] += 1
-                entry["n_leaves_over_cap"] = entry.get("n_leaves_over_cap", 0) + len(
-                    descendants,
-                )
-            else:
-                leaves.update(descendants)
-        if capped:
-            entry["over_cap_ids"] = capped
-
-        if leaves:
-            entry.update(status="ok", n_leaves=len(leaves), leaves=sorted(leaves))
-            narrow_leaves.update(leaves)
-        else:
-            entry["status"] = "over_cap" if capped else "unknown_id"
+        entry.update(expander.expand(rows.loc[mapped, "chebi_ids"]))
+        narrow_leaves.update(entry.get("leaves", []))
         entries[f"Q{compound}"] = entry
 
     statuses = Counter(entry["status"] for entry in entries.values())
@@ -233,10 +252,10 @@ def build_background(
                     "not_mapped",
                 )
             },
-            "ids_replaced": ids_replaced,
+            "ids_replaced": expander.ids_replaced,
             "leaves": len(narrow_leaves),
         },
-        "top_over_cap_classes": dict(over_cap_classes.most_common(10)),
+        "top_over_cap_classes": dict(expander.over_cap_classes.most_common(10)),
         "narrow_leaves": sorted(narrow_leaves),
         "entries": entries,
     }
