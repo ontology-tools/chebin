@@ -1,0 +1,55 @@
+#!/bin/bash
+#SBATCH --job-name=lotus_all
+#SBATCH --output=logs/out/lotus_all%j.out
+#SBATCH --error=logs/err/lotus_all%j.err
+#SBATCH --partition=cpu
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=16GB
+#SBATCH --time=48:00:00
+#SBATCH --account metabolinkai
+
+# Download all of LOTUS, then map every structure to ChEBI (local match,
+# then ChEBI Lookup / Chebifier on the API).
+#
+# The mapping is resumable: if the job stops (time limit, crash), submit it
+# again and it continues where it left off, retrying failed requests. The
+# download is skipped when data/lotus/structures.csv already exists, so a
+# resubmitted job keeps working on the same LOTUS snapshot. Pass --redownload
+# to force a fresh download (already-mapped InChIKeys are still reused).
+#
+# Usage: sbatch jobs/run_lotus_all.sh [--redownload]
+# Extra settings via environment, e.g.:
+#   WORKERS=20 SMILES_ORDER=connectivity-first sbatch jobs/run_lotus_all.sh
+
+set -euo pipefail
+
+echo "Running on $(hostname) at $(date)"
+START=$(date +%s)
+
+cd /idiap/temp/mcarlsson/chebin/binche2 || exit
+
+# shellcheck source=/dev/null
+source .venv/bin/activate
+
+LOTUS_DIR=data/lotus
+WORKERS=${WORKERS:-10}
+SMILES_ORDER=${SMILES_ORDER:-isomeric-first}
+
+if [[ "${1:-}" == "--redownload" || ! -f "$LOTUS_DIR/structures.csv" ]]; then
+    echo "== Downloading all of LOTUS ($(date))"
+    python -m chebin.preparing_data.lotus.download_all --out "$LOTUS_DIR"
+else
+    echo "== Using existing download in $LOTUS_DIR (pass --redownload to refresh)"
+fi
+echo "== Download step finished after $(($(date +%s) - START)) s"
+
+echo "== Mapping structures to ChEBI ($(date))"
+python -m chebin.preparing_data.lotus.map_structures \
+    --lotus-dir "$LOTUS_DIR" \
+    --workers "$WORKERS" \
+    --smiles-order "$SMILES_ORDER"
+
+END=$(date +%s)
+echo "Done at $(date), total $(((END - START) / 3600))h$((((END - START) % 3600) / 60))m"

@@ -349,3 +349,34 @@ Run `src/chebin/preparing_data/BiGG/get_model.py`. This:
 Output: `data/recon3d_leaves.json` (same `narrow_leaves` JSON shape as the other
 restricted backgrounds above, so it plugs into the website as
 `NARROW_BACKGROUND_LEAVES_JSON['endogenous_human']` without further changes).
+
+## All of LOTUS (for backgrounds of any organism; work in progress)
+
+Download every LOTUS compound--taxon occurrence from Wikidata in one go, split
+into thin tables. This takes about a minute and is not run by `create_files.py`.
+The later steps (mapping each structure to ChEBI once and building a background
+for any taxon) are not written yet.
+
+```bash
+python -m chebin.preparing_data.lotus.download_all --out data/lotus/
+```
+
+Output in `data/lotus/`:
+
+- `structures.csv`: compound QID, InChIKey, connectivity and isomeric SMILES,
+  label
+- `occurrences.csv`: distinct (compound, taxon, reference) triples
+- `references.csv`: reference title, DOI and date
+- `taxonomy.csv`: every taxon with compounds plus all its ancestors, with
+  scientific name, English common name, rank and `n_compounds` (distinct
+  compounds in the taxon and its sub-taxa)
+- `taxon_parents.csv`: parent taxon (P171) edges; a taxon can have several
+- `manifest.json`: download date, endpoint, row counts and the queries
+
+The filters are the same as in `get_lotus.py`, so one taxon filtered out of this
+download should match its per-organism export. To check (this downloads the
+per-organism CSV fresh, so both come from the same Wikidata state):
+
+```bash
+python -m chebin.preparing_data.lotus.check_subset --taxon Q15978631
+```

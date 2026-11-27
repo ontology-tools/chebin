@@ -1,5 +1,4 @@
-import urllib.parse
-import urllib.request
+from chebin.preparing_data.lotus.qlever import download_qlever_csv
 
 SPARQL_TEMPLATE = """\
 PREFIX xsd:    <http://www.w3.org/2001/XMLSchema#>
@@ -53,7 +52,9 @@ WHERE {{
 
   ?c p:P703 ?statement.
   ?statement ps:P703 ?t;
+             wikibase:rank ?statement_rank;
              prov:wasDerivedFrom ?ref.
+  FILTER(?statement_rank != wikibase:DeprecatedRank)
   ?ref pr:P248 ?r.
   ?t wdt:P225 ?taxon_name.
 
@@ -77,35 +78,20 @@ WHERE {{
   }}
 }}"""
 
-QLEVER_API = "https://qlever.dev/api/wikidata"
-
 
 def download_lotus_csv(taxon_qid: str, output_path: str) -> None:
     """Download a LOTUS compound-taxon CSV for the given Wikidata taxon QID.
+
+    The query follows the LOTUS Explorer
+    (https://lotus-initiative.github.io/lotus-explore-rs/) and, like it,
+    skips occurrence statements a curator marked as deprecated.
 
     Args:
         taxon_qid: Wikidata entity ID without prefix, e.g. "Q15978631".
         output_path: Path where the CSV file will be written.
     """
-    query = SPARQL_TEMPLATE.format(taxon_qid=taxon_qid)
-    filename = output_path.split("/")[-1]
-    body = urllib.parse.urlencode(
-        {
-            "query": query,
-            "action": "csv_export",
-            "filename": filename,
-        },
-    ).encode("utf-8")
-
-    req = urllib.request.Request(
-        QLEVER_API,
-        data=body,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        method="POST",
-    )
     print(f"Downloading LOTUS data for taxon {taxon_qid} -> {output_path}")
-    with urllib.request.urlopen(req) as response, open(output_path, "wb") as out:
-        out.write(response.read())
+    download_qlever_csv(SPARQL_TEMPLATE.format(taxon_qid=taxon_qid), output_path)
     print(f"Saved {output_path}")
 
 

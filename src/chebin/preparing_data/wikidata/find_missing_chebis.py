@@ -39,8 +39,14 @@ def normalize_chebi_id(raw_value):
     return "|".join(normalized)
 
 
-def convert_smiles_to_chebi(smiles_string):
+def convert_smiles_to_chebi(smiles_string, timeout=None):
+    """Resolve one SMILES via ChEBI Lookup, falling back to Chebifier parents.
 
+    ``timeout`` (seconds) is passed to both requests; ``None`` waits forever,
+    which is the historical behaviour. HTTP errors raise instead of being
+    read as "no match", so a busy server is never mistaken for an
+    unresolvable structure.
+    """
     chebi_ids = []
     was_resolved_directly = False
     parents_found = False
@@ -55,7 +61,9 @@ def convert_smiles_to_chebi(smiles_string):
                 "ChEBI Lookup": True,
             },
         },
+        timeout=timeout,
     )
+    response.raise_for_status()
 
     lookup_model = response.json().get("models", {}).get("ChEBI Lookup", {})
 
@@ -86,7 +94,9 @@ def convert_smiles_to_chebi(smiles_string):
                     CHEBIFIER_CLASSIFY_MODEL: True,
                 },
             },
+            timeout=timeout,
         )
+        response.raise_for_status()
 
         direct_parents = response.json().get("direct_parents")
         if direct_parents:
@@ -154,7 +164,7 @@ def _choose_smiles_columns(df, requested_smiles_columns=None):
     return chosen
 
 
-def _resolve_smiles_candidates(smiles_candidates):
+def _resolve_smiles_candidates(smiles_candidates, timeout=None):
     """Resolve one row's SMILES candidates to ChEBI IDs.
 
     Tries each candidate in order, preferring a direct match; falls back to
@@ -170,6 +180,7 @@ def _resolve_smiles_candidates(smiles_candidates):
     for smiles_to_query in smiles_candidates:
         candidate_ids, candidate_direct, candidate_parents = convert_smiles_to_chebi(
             smiles_to_query,
+            timeout=timeout,
         )
 
         if candidate_direct and candidate_ids:
