@@ -4,7 +4,10 @@ Reruns the LOTUS part of ``create_all_files`` for the broad human background
 (HMDB + LOTUS Homo sapiens) and the Arabidopsis thaliana background, using the
 ChEBI files already in the data folder. Nothing else is rebuilt: the ChEBI
 files, the HMDB extraction and its Chebifier results, and Recon3D are reused
-as they are, so only the LOTUS-dependent files change.
+as they are, so only the LOTUS-dependent files change. The one exception: the
+skeleton match (``skeleton_match.py``) is applied to the saved HMDB results
+too, without new API calls, so both halves of the human background follow the
+same rules.
 
 Use it after a change that only affects the LOTUS steps (for example the
 SMILES order sent to Chebifier). The files it overwrites are first copied to
@@ -30,7 +33,10 @@ from chebin.preparing_data.create_files import (
     _run_stage,
 )
 from chebin.preparing_data.wikidata.combine_human_datasets import combine_datasets
-from chebin.preparing_data.wikidata.find_missing_chebis import run_find_missing_chebis
+from chebin.preparing_data.wikidata.find_missing_chebis import (
+    apply_skeleton_match_to_tsv,
+    run_find_missing_chebis,
+)
 from chebin.preparing_data.wikidata.get_lotus import download_lotus_csv
 from chebin.preparing_data.wikidata.get_wikidata_lotus import (
     connect_lotus_csv_to_chebi_ids,
@@ -72,7 +78,7 @@ def rebuild_lotus_backgrounds(data_folder: str = "data", download: bool = True) 
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     backup = data / f"backup_lotus_backgrounds_{stamp}"
     overwritten = [p for taxon in TAXA for p in paths(taxon)]
-    overwritten += [combined_human, human_json, arabidopsis_json]
+    overwritten += [combined_human, human_json, arabidopsis_json, hmdb_updated]
     backup.mkdir(parents=True)
     for path in overwritten:
         if path.exists():
@@ -111,6 +117,13 @@ def rebuild_lotus_backgrounds(data_folder: str = "data", download: bool = True) 
         )
 
     if hmdb_updated.exists():
+        _run_stage(
+            "skeleton_match_hmdb",
+            timings,
+            apply_skeleton_match_to_tsv,
+            str(hmdb_updated),
+            inchikeys_csv=inchikeys_csv,
+        )
         _run_stage(
             "combine_datasets",
             timings,

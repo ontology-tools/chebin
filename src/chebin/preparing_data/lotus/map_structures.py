@@ -8,7 +8,11 @@ InChIKey, in this order (the same rules as the per-organism pipeline in
 2. ``smiles``: exact SMILES match against the ChEBI leaf classes.
 3. ``lookup``: ChEBI Lookup on the Chebifier API (can return any ChEBI
    entry, leaf or not; several hits -> the lowest ChEBI ID).
-4. ``chebifier_parents``: Chebifier classification into direct parents.
+4. ``skeleton_stereo_unspecified``: if Lookup found nothing and the InChIKey
+   has no stereo layer, the ChEBI leaves with the same skeleton and
+   protonation (its stereoisomers; see ``preparing_data/skeleton_match.py``).
+5. ``chebifier_parents``: otherwise, Chebifier classification into direct
+   parents.
 
 Leaves are NOT stored here: the cache holds ChEBI IDs only, so it stays valid
 when the leaf rules change. ``build_background`` expands IDs to leaves.
@@ -17,7 +21,7 @@ Output, in ``--lotus-dir``:
 
 - ``structure_to_chebi.tsv``: one row per InChIKey with ``inchikey``,
   ``smiles_used``, ``chebi_ids`` (``|``-separated), ``source`` (one of the
-  four above, ``unresolved``, or ``error``), ``error``, ``chebifier_model``
+  five above, ``unresolved``, or ``error``), ``error``, ``chebifier_model``
   and ``resolved_at``. Rows are appended as they finish, so the job can be
   stopped and resumed; a rerun skips every InChIKey already present except
   ``error`` rows, which are retried.
@@ -29,6 +33,11 @@ Usage::
     python -m chebin.preparing_data.lotus.map_structures
     python -m chebin.preparing_data.lotus.map_structures \\
         --taxon Q15978631 --cache data/lotus/test_hs.tsv   # one taxon only
+    python -m chebin.preparing_data.lotus.map_structures --apply-skeleton-match
+
+``--apply-skeleton-match`` applies step 4 to an existing cache without any API
+call: each ``chebifier_parents`` InChIKey with a skeleton match gets a new
+``skeleton_stereo_unspecified`` row (later rows win; the old row is kept).
 """
 
 import argparse
@@ -44,6 +53,11 @@ import pandas as pd
 
 from chebin.calculations.smiles_lookup import CHEBIFIER_CLASSIFY_MODEL
 from chebin.preparing_data.lotus.subset import occurrences_for_taxon
+from chebin.preparing_data.skeleton_match import (
+    SKELETON_SOURCE,
+    load_skeleton_index,
+    skeleton_match,
+)
 from chebin.preparing_data.wikidata.find_missing_chebis import (
     _resolve_smiles_candidates,
     normalize_chebi_id,
@@ -192,6 +206,7 @@ def map_structures(
     )
 
     inchikey_map, smiles_map = load_leaf_maps(inchikeys_csv, smiles_csv)
+    skeleton_index = load_skeleton_index(inchikeys_csv)
     counts: dict[str, int] = {}
 
     new_file = not cache_path.exists()
@@ -253,7 +268,16 @@ def map_structures(
                 for ik in api_todo
             }
             for n, future in enumerate(as_completed(futures), start=1):
-                record(futures[future], future.result())
+                inchikey, result = futures[future], future.result()
+                if result["source"] == "chebifier_parents":
+                    leaves = skeleton_match(inchikey, skeleton_index)
+                    if leaves:
+                        result = {
+                            **result,
+                            "chebi_ids": "|".join(leaves),
+                            "source": SKELETON_SOURCE,
+                        }
+                record(inchikey, result)
                 if n % report_every == 0 or n == len(api_todo):
                     handle.flush()
                     elapsed = time.perf_counter() - t_api
@@ -294,6 +318,56 @@ def map_structures(
     return run
 
 
+def apply_skeleton_match_to_cache(
+    cache_path: str | Path = "data/lotus/structure_to_chebi.tsv",
+    inchikeys_csv: str | Path = "data/removed_leaf_classes_with_inchikeys.csv",
+) -> int:
+    """Append a skeleton-match row for each matching ``chebifier_parents`` row.
+
+    No API calls. Returns the number of InChIKeys changed.
+    """
+    cache_path = Path(cache_path)
+    t0 = time.perf_counter()
+    cache = pd.read_csv(cache_path, sep="\t", dtype=str)
+    last = cache.drop_duplicates("inchikey", keep="last")
+    parents = last[last["source"] == "chebifier_parents"]
+    index = load_skeleton_index(inchikeys_csv)
+    changed = 0
+    with open(cache_path, "a", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=CACHE_COLUMNS, delimiter="\t")
+        for row in parents.to_dict("records"):
+            leaves = skeleton_match(row["inchikey"], index)
+            if not leaves:
+                continue
+            writer.writerow(
+                {
+                    **{k: ("" if pd.isna(v) else v) for k, v in row.items()},
+                    "chebi_ids": "|".join(leaves),
+                    "source": SKELETON_SOURCE,
+                    "resolved_at": _now(),
+                },
+            )
+            changed += 1
+    seconds = round(time.perf_counter() - t0, 1)
+    manifest_path = cache_path.with_name(cache_path.stem + "_manifest.json")
+    runs = json.loads(manifest_path.read_text()) if manifest_path.exists() else []
+    runs.append(
+        {
+            "finished_at": _now(),
+            "action": "apply_skeleton_match",
+            "seconds_total": seconds,
+            "chebifier_parents_checked": len(parents),
+            "resolved_this_run": {SKELETON_SOURCE: changed},
+        },
+    )
+    manifest_path.write_text(json.dumps(runs, indent=2))
+    print(
+        f"Skeleton match: {changed} of {len(parents)} chebifier_parents "
+        f"InChIKeys now map to their ChEBI stereoisomers ({seconds} s)",
+    )
+    return changed
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--lotus-dir", default="data/lotus")
@@ -314,7 +388,17 @@ def main() -> None:
         type=int,
         help="Only the first N InChIKeys (testing)",
     )
+    parser.add_argument(
+        "--apply-skeleton-match",
+        action="store_true",
+        help="Only apply the skeleton match to the existing cache (no API calls)",
+    )
     args = parser.parse_args()
+    if args.apply_skeleton_match:
+        apply_skeleton_match_to_cache(
+            args.cache or Path(args.lotus_dir) / "structure_to_chebi.tsv",
+        )
+        return
     run = map_structures(
         lotus_dir=args.lotus_dir,
         cache_path=args.cache,

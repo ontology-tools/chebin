@@ -8,6 +8,14 @@ import pandas as pd
 import requests
 
 from chebin.calculations.smiles_lookup import CHEBIFIER_CLASSIFY_MODEL
+from chebin.preparing_data.skeleton_match import (
+    SKELETON_SOURCE,
+    load_skeleton_index,
+    skeleton_match,
+)
+
+#: Columns that may hold a row's InChIKey, in the order they are tried.
+_INCHIKEY_COLUMNS = ("compound_inchikey", "inchikey", "InChIKey", "InChIkey")
 
 # convert_smiles_to_chebi is a blocking HTTP call to a third-party API, so rows
 # resolve concurrently on a thread pool rather than one at a time. Kept modest
@@ -196,6 +204,51 @@ def _resolve_smiles_candidates(smiles_candidates, timeout=None):
     return chebi_ids, was_resolved_directly, parents_found
 
 
+def _inchikey_column(df):
+    return next((c for c in _INCHIKEY_COLUMNS if c in df.columns), None)
+
+
+def apply_skeleton_match(
+    df,
+    chebi_column="chebi_id",
+    skeleton_index=None,
+    inchikeys_csv="data/removed_leaf_classes_with_inchikeys.csv",
+):
+    """Replace Chebifier parents by ChEBI stereoisomers where possible.
+
+    For rows resolved via Chebifier parents (Lookup found nothing) whose
+    InChIKey has no stereo layer, use the ChEBI leaves with the same skeleton
+    instead (see ``chebin.preparing_data.skeleton_match``). Modifies ``df`` in
+    place and returns the number of rows changed. No API calls.
+    """
+    column = _inchikey_column(df)
+    if column is None or "chebi_source" not in df.columns:
+        return 0
+    if skeleton_index is None:
+        skeleton_index = load_skeleton_index(inchikeys_csv)
+    changed = 0
+    for idx in df.index[df["chebi_source"] == "parents_compounds"]:
+        leaves = skeleton_match(df.at[idx, column], skeleton_index)
+        if leaves:
+            df.at[idx, chebi_column] = "|".join(leaves)
+            df.at[idx, "chebi_source"] = SKELETON_SOURCE
+            changed += 1
+    return changed
+
+
+def apply_skeleton_match_to_tsv(
+    path,
+    chebi_column="chebi_id",
+    inchikeys_csv="data/removed_leaf_classes_with_inchikeys.csv",
+):
+    """``apply_skeleton_match`` on a saved ``*_updatedchebis.tsv``, in place."""
+    df = pd.read_csv(path, sep="\t")
+    changed = apply_skeleton_match(df, chebi_column, inchikeys_csv=inchikeys_csv)
+    df.to_csv(path, sep="\t", index=False)
+    print(f"Skeleton match: {changed} rows of {path} now use ChEBI stereoisomers")
+    return changed
+
+
 def find_missing_chebis(
     compounds_file,
     output_file_path=None,
@@ -316,6 +369,10 @@ def find_missing_chebis(
             if processed % 50 == 0:
                 print(f"Processed {processed}/{len(pending_candidates)} missing rows")
 
+    # Structures without stereochemistry that Lookup missed: their ChEBI
+    # stereoisomers instead of Chebifier's (often very broad) parents.
+    skeleton_count = apply_skeleton_match(df, chebi_column, inchikeys_csv=inchikeys_csv)
+
     save_path = output_file_path if output_file_path else compounds_file
     df.to_csv(save_path, sep="\t", index=False)
     print(f"Saved updated compounds file to {save_path}")
@@ -331,6 +388,7 @@ def find_missing_chebis(
 
     print(f"Found directly: {direct_count}")
     print(f"Found using parents: {parents_count}")
+    print(f"Found via skeleton match (stereoisomers): {skeleton_count}")
     print(f"Still unresolved (no chebi_id): {unresolved_count}")
 
     return df

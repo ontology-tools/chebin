@@ -143,7 +143,9 @@ class LeafExpander:
             return {"status": "unresolved"}
 
         iris = [IRI_PREFIX + chebi_id for chebi_id in chebi_ids]
-        if len(iris) > 1:
+        # Several classes (Chebifier parents): keep the deepest. Several leaves
+        # (a skeleton match: the stereoisomers): keep them all.
+        if len(iris) > 1 and not all(iri in self.leaf_iris for iri in iris):
             iris = filter_chebifier_parents(iris, self.parent_map, memo=self.depth_memo)
         result: dict = {"chebi_ids": [iri.removeprefix(IRI_PREFIX) for iri in iris]}
 

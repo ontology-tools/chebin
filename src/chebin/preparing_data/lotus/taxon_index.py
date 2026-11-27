@@ -1,8 +1,8 @@
 """Precompute the real background size of every LOTUS taxon, for the search box.
 
-For each taxon with at least ``--min-compounds`` LOTUS compounds (counted
-before any ChEBI mapping), this counts what ``build_background`` would
-actually produce after the 150-leaf cap:
+For every LOTUS taxon, this counts what ``build_background`` would actually
+produce after the 150-leaf cap, and keeps the taxa with at least
+``--min-leaves`` leaves (default 100):
 
 - ``n_compounds``: compounds in the taxon and its sub-taxa
 - ``n_compounds_with_leaves``: of those, compounds that keep at least one leaf
@@ -53,7 +53,7 @@ def ancestor_pairs(parents: pd.DataFrame, taxa: list[int]) -> pd.DataFrame:
 def build_taxon_index(
     lotus_dir: str | Path = "data/lotus",
     data_dir: str | Path = "data",
-    min_compounds: int = 100,
+    min_leaves: int = 100,
 ) -> pd.DataFrame:
     t0 = time.perf_counter()
     lotus_dir = Path(lotus_dir)
@@ -86,7 +86,7 @@ def build_taxon_index(
     )
 
     # --- (compound, listed taxon) through the ancestor closure
-    listed = set(taxonomy.loc[taxonomy["n_compounds"] >= min_compounds, "taxon"])
+    listed = set(taxonomy.loc[taxonomy["n_compounds"] > 0, "taxon"])
     closure = ancestor_pairs(parents, sorted(occurrences["taxon"].unique()))
     closure = closure[closure["ancestor"].isin(listed)]
     compound_taxon = (
@@ -130,7 +130,10 @@ def build_taxon_index(
         index["taxon"].map(n_with_leaves).fillna(0).astype(int)
     )
     index["n_leaves"] = index["taxon"].map(n_leaves).fillna(0).astype(int)
-    index = index.sort_values("n_leaves", ascending=False)
+    index = index[index["n_leaves"] >= min_leaves].sort_values(
+        "n_leaves",
+        ascending=False,
+    )
 
     out = lotus_dir / "taxon_index.csv"
     index.to_csv(out, index=False)
@@ -143,13 +146,13 @@ def main() -> None:
     parser.add_argument("--lotus-dir", default="data/lotus")
     parser.add_argument("--data-dir", default="data", help="ChEBI data folder")
     parser.add_argument(
-        "--min-compounds",
+        "--min-leaves",
         type=int,
         default=100,
-        help="Only index taxa with at least this many LOTUS compounds",
+        help="Only index taxa whose background has at least this many leaves",
     )
     args = parser.parse_args()
-    build_taxon_index(args.lotus_dir, args.data_dir, args.min_compounds)
+    build_taxon_index(args.lotus_dir, args.data_dir, args.min_leaves)
 
 
 if __name__ == "__main__":

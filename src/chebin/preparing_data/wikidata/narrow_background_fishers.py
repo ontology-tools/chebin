@@ -134,7 +134,9 @@ def gather_narrow_leaves(
             seed_iris = [normalize_id(t) for t in tokens]
 
             # If multiple ChEBI IDs, filter to keep only the deepest ones in hierarchy.
-            if len(seed_iris) > 1:
+            # When they are all leaves (a skeleton match: the stereoisomers of a
+            # structure without stereochemistry), keep them all.
+            if len(seed_iris) > 1 and not all(i in leaf_iris for i in seed_iris):
                 seed_iris = filter_chebifier_parents(seed_iris, chebi_parent_map)
                 multi_id_entities += 1
 
