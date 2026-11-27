@@ -1,0 +1,171 @@
+"""Rebuild only the LOTUS-based restricted backgrounds.
+
+Reruns the LOTUS part of ``create_all_files`` for the broad human background
+(HMDB + LOTUS Homo sapiens) and the Arabidopsis thaliana background, using the
+ChEBI files already in the data folder. Nothing else is rebuilt: the ChEBI
+files, the HMDB extraction and its Chebifier results, and Recon3D are reused
+as they are, so only the LOTUS-dependent files change.
+
+Use it after a change that only affects the LOTUS steps (for example the
+SMILES order sent to Chebifier). The files it overwrites are first copied to
+``<data>/backup_lotus_backgrounds_<timestamp>/``.
+
+Usage::
+
+    python -m chebin.preparing_data.rebuild_lotus_backgrounds
+    python -m chebin.preparing_data.rebuild_lotus_backgrounds --no-download
+"""
+
+import argparse
+import json
+import shutil
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+from chebin.preparing_data.create_files import (
+    INTERMEDIATE_SUBDIR,
+    SOURCE_SUBDIR,
+    _print_timing_summary,
+    _run_stage,
+)
+from chebin.preparing_data.wikidata.combine_human_datasets import combine_datasets
+from chebin.preparing_data.wikidata.find_missing_chebis import run_find_missing_chebis
+from chebin.preparing_data.wikidata.get_lotus import download_lotus_csv
+from chebin.preparing_data.wikidata.get_wikidata_lotus import (
+    connect_lotus_csv_to_chebi_ids,
+)
+from chebin.preparing_data.wikidata.narrow_background_fishers import (
+    gather_narrow_leaves,
+)
+
+# taxon label -> (Wikidata QID, find_missing_chebis preset)
+TAXA = {
+    "homo_sapiens": ("Q15978631", "lotus_hs"),
+    "arabidopsis_thaliana": ("Q158695", "lotus_at"),
+}
+
+
+def rebuild_lotus_backgrounds(data_folder: str = "data", download: bool = True) -> None:
+    data = Path(data_folder)
+    source = data / SOURCE_SUBDIR
+    intermediate = data / INTERMEDIATE_SUBDIR
+    leaves_csv = str(data / "removed_leaf_classes_with_smiles.csv")
+    inchikeys_csv = str(data / "removed_leaf_classes_with_inchikeys.csv")
+    class_to_leaf = str(data / "class_to_leaf_descendants_map.json")
+    parent_map = str(data / "chebi_parent_map.json")
+    hmdb_updated = intermediate / (
+        "hmdb_metabolites_extract_quantified_detected_updatedchebis.tsv"
+    )
+    combined_human = intermediate / "combined_hmdb_wikidata.tsv"
+    human_json = data / "human_entities_leaves.json"
+    arabidopsis_json = data / "arabidopsis_thaliana_leaves.json"
+
+    def paths(taxon: str) -> tuple[Path, Path, Path]:
+        return (
+            source / f"lotus_{taxon}.csv",
+            intermediate / f"lotus_{taxon}_with_chebi_ids.tsv",
+            intermediate / f"lotus_{taxon}_with_chebi_ids_updatedchebis.tsv",
+        )
+
+    # --- back up everything this run overwrites
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    backup = data / f"backup_lotus_backgrounds_{stamp}"
+    overwritten = [p for taxon in TAXA for p in paths(taxon)]
+    overwritten += [combined_human, human_json, arabidopsis_json]
+    backup.mkdir(parents=True)
+    for path in overwritten:
+        if path.exists():
+            shutil.copy2(path, backup / path.name)
+    print(f"Backed up {len(list(backup.iterdir()))} files to {backup}")
+
+    timings: list[tuple[str, float]] = []
+    t0 = time.time()
+    for taxon, (qid, preset) in TAXA.items():
+        csv_path, chebi_tsv, updated_tsv = paths(taxon)
+        if download:
+            _run_stage(
+                f"download_lotus_{taxon}",
+                timings,
+                download_lotus_csv,
+                qid,
+                str(csv_path),
+            )
+        _run_stage(
+            f"connect_lotus_{taxon}_to_chebi_ids",
+            timings,
+            connect_lotus_csv_to_chebi_ids,
+            str(csv_path),
+            str(chebi_tsv),
+            inchikeys_csv=inchikeys_csv,
+            smiles_csv=leaves_csv,
+        )
+        _run_stage(
+            f"find_missing_chebis_{preset}",
+            timings,
+            run_find_missing_chebis,
+            preset,
+            compounds_file=str(chebi_tsv),
+            output_file=str(updated_tsv),
+            inchikeys_csv=inchikeys_csv,
+        )
+
+    if hmdb_updated.exists():
+        _run_stage(
+            "combine_datasets",
+            timings,
+            combine_datasets,
+            hmdb_path=str(hmdb_updated),
+            wikidata_path=str(paths("homo_sapiens")[2]),
+            output_path=str(combined_human),
+        )
+        _run_stage(
+            "gather_narrow_leaves_homo_sapiens",
+            timings,
+            gather_narrow_leaves,
+            compounds_tsv=str(combined_human),
+            leaves_csv=leaves_csv,
+            class_to_leaf_map=class_to_leaf,
+            output_json=str(human_json),
+            taxon_label="homo_sapiens",
+            chebi_parent_map_json=parent_map,
+        )
+    else:
+        print(f"{hmdb_updated} not found: skipping the broad human background.")
+
+    _run_stage(
+        "gather_narrow_leaves_arabidopsis_thaliana",
+        timings,
+        gather_narrow_leaves,
+        compounds_tsv=str(paths("arabidopsis_thaliana")[2]),
+        leaves_csv=leaves_csv,
+        class_to_leaf_map=class_to_leaf,
+        output_json=str(arabidopsis_json),
+        taxon_label="arabidopsis_thaliana",
+        chebi_parent_map_json=parent_map,
+    )
+    _print_timing_summary(timings, time.time() - t0)
+
+    # --- before/after leaf counts
+    for name in (human_json.name, arabidopsis_json.name):
+        old, new = backup / name, data / name
+        if old.exists() and new.exists():
+            n_old = len(json.loads(old.read_text())["narrow_leaves"])
+            n_new = len(json.loads(new.read_text())["narrow_leaves"])
+            print(f"{name}: {n_old} -> {n_new} leaves")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--data-folder", default="data")
+    parser.add_argument(
+        "--no-download",
+        action="store_true",
+        help="Reuse the LOTUS CSVs already in source_files/ instead of downloading",
+    )
+    args = parser.parse_args()
+    rebuild_lotus_backgrounds(args.data_folder, download=not args.no_download)
+
+
+if __name__ == "__main__":
+    main()

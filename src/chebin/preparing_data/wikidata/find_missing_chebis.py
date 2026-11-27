@@ -373,13 +373,13 @@ def run_find_missing_chebis(
         "lotus_hs": {
             "input": "data/intermediate_files/lotus_homo_sapiens_with_chebi_ids.tsv",
             "output": "data/intermediate_files/lotus_homo_sapiens_with_chebi_ids_updatedchebis.tsv",
-            "smiles_columns": ["compound_smiles_conn", "compound_smiles_iso"],
+            "smiles_columns": ["compound_smiles_iso", "compound_smiles_conn"],
             "chebi_column": "chebi_id",
         },
         "lotus_at": {
             "input": "data/intermediate_files/lotus_arabidopsis_thaliana_with_chebi_ids.tsv",
             "output": "data/intermediate_files/lotus_arabidopsis_thaliana_with_chebi_ids_updatedchebis.tsv",
-            "smiles_columns": ["compound_smiles_conn", "compound_smiles_iso"],
+            "smiles_columns": ["compound_smiles_iso", "compound_smiles_conn"],
             "chebi_column": "chebi_id",
         },
     }
@@ -440,13 +440,13 @@ def main_find_missing_chebis(source):
         "lotus_hs": {
             "input": "data/intermediate_files/lotus_homo_sapiens_with_chebi_ids.tsv",
             "output": "data/intermediate_files/lotus_homo_sapiens_with_chebi_ids_updatedchebis.tsv",
-            "smiles_columns": ["compound_smiles_conn", "compound_smiles_iso"],
+            "smiles_columns": ["compound_smiles_iso", "compound_smiles_conn"],
             "chebi_column": "chebi_id",
         },
         "lotus_at": {
             "input": "data/intermediate_files/lotus_arabidopsis_thaliana_with_chebi_ids.tsv",
             "output": "data/intermediate_files/lotus_arabidopsis_thaliana_with_chebi_ids_updatedchebis.tsv",
-            "smiles_columns": ["compound_smiles_conn", "compound_smiles_iso"],
+            "smiles_columns": ["compound_smiles_iso", "compound_smiles_conn"],
             "chebi_column": "chebi_id",
         },
     }

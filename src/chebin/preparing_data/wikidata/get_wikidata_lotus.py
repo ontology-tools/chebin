@@ -37,7 +37,9 @@ def connect_lotus_csv_to_chebi_ids(
     taxon-tagging or filtering step is needed here.
 
     Matching is tried in order: InChIKey (compound_inchikey, always populated and exact),
-    then connectivity SMILES (compound_smiles_conn), then isomeric SMILES (compound_smiles_iso).
+    then isomeric SMILES (compound_smiles_iso), then connectivity SMILES
+    (compound_smiles_conn). Isomeric first, because it keeps the stereochemistry;
+    find_missing_chebis sends the SMILES to Chebifier in the same order.
     Anything still unmatched is left for find_missing_chebis (Chebifier API fallback).
     """
 
@@ -65,16 +67,16 @@ def connect_lotus_csv_to_chebi_ids(
                 inchikey_to_chebi[inchikey],
             )
             lotus.at[index, "chebi_source"] = "found_via_inchikey"
-        elif pd.notna(smiles_conn) and smiles_conn in smiles_to_chebi:
-            lotus.at[index, "chebi_id"] = normalize_chebi_id(
-                smiles_to_chebi[smiles_conn],
-            )
-            lotus.at[index, "chebi_source"] = "found_via_smiles_conn"
         elif pd.notna(smiles_iso) and smiles_iso in smiles_to_chebi:
             lotus.at[index, "chebi_id"] = normalize_chebi_id(
                 smiles_to_chebi[smiles_iso],
             )
             lotus.at[index, "chebi_source"] = "found_via_smiles_iso"
+        elif pd.notna(smiles_conn) and smiles_conn in smiles_to_chebi:
+            lotus.at[index, "chebi_id"] = normalize_chebi_id(
+                smiles_to_chebi[smiles_conn],
+            )
+            lotus.at[index, "chebi_source"] = "found_via_smiles_conn"
 
         if position % 1000 == 0:
             print(f"Processed {index} / {len(lotus)} rows")

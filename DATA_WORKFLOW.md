@@ -329,6 +329,21 @@ are skipped entirely.
 
 Output: `data/arabidopsis_thaliana_leaves.json`
 
+### Rebuilding only the LOTUS-based backgrounds
+
+After a change that only affects the LOTUS steps (for example the SMILES order
+sent to Chebifier; isomeric SMILES are sent first since 2026-11-27), rebuild the
+broad human and Arabidopsis backgrounds without rebuilding ChEBI or HMDB:
+
+```bash
+sbatch jobs/run_rebuild_lotus_backgrounds.sh                # fresh LOTUS download
+sbatch jobs/run_rebuild_lotus_backgrounds.sh --no-download  # reuse source_files/
+```
+
+The overwritten files are first copied to
+`data/backup_lotus_backgrounds_<timestamp>/`, and the log ends with the leaf
+counts before and after.
+
 ## Endogenous human background (Recon3D)
 
 This path is independent of step 6 and the Wikidata/HMDB workflow above; it only
@@ -404,10 +419,10 @@ python -m chebin.preparing_data.lotus.map_structures
 Each unique InChIKey is resolved once, in this order: InChIKey match against the
 ChEBI leaf classes, SMILES match against the leaf classes, ChEBI Lookup on the
 Chebifier API (several hits: the lowest ChEBI ID), and Chebifier classification
-into direct parents. Isomeric SMILES are sent before connectivity SMILES
-(`--smiles-order connectivity-first` reproduces the per-organism pipeline
-exactly). Only ChEBI IDs are stored; leaves are derived when a background is
-built.
+into direct parents. Isomeric SMILES are sent before connectivity SMILES, as in
+the per-organism pipeline (`--smiles-order connectivity-first` gives the order
+used before 2026-11-27). Only ChEBI IDs are stored; leaves are derived when a
+background is built.
 
 Output in `data/lotus/`:
 
