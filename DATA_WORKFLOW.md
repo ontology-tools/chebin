@@ -482,3 +482,34 @@ For every LOTUS taxon whose background has at least 100 leaves (`--min-leaves`),
 produce after the 150-leaf cap: `n_compounds`, `n_compounds_with_leaves` and
 `n_leaves`, plus names, rank and kingdom. Takes about a minute;
 `jobs/run_lotus_all.sh` runs it after the mapping.
+
+### Monthly update
+
+The full mapping above is done once (about 2h20). After that, the monthly
+`create_all_files` run updates `data/lotus/` in about 5 minutes
+(`python -m chebin.preparing_data.lotus.update`, also runnable on its own):
+
+1. Download all of LOTUS again, into a temporary folder; the previous snapshot
+   is kept if any query fails.
+2. Recheck the cached structures not matched exactly (`chebifier_parents`,
+   skeleton matches, `unresolved`) against the new ChEBI leaves: exact
+   InChIKey/SMILES match, then the skeleton match. No API calls.
+3. Chebifier model check: a fixed sample of 200 `chebifier_parents` structures
+   is sent to Chebifier again (about 10 s). If more than 5% get other parents,
+   the model behind `best_model` has probably changed and the log warns that a
+   full remap is due. The result is in `data/lotus/model_check.json`. Chebifier
+   is deterministic: on the cache as built, 200 of 200 came back the same.
+4. Map the new InChIKeys only.
+5. Rebuild `taxon_index.csv` (leaf counts depend on ChEBI) and delete the
+   backgrounds built on demand in `data/lotus/backgrounds/`.
+
+`create_all_files_with_backup` builds a new data folder and moves the old one
+aside, so it first copies the cache and the last LOTUS snapshot into the new
+folder. A LOTUS failure is reported but doesn't stop the rest of the data from
+being used. Skip the whole step with
+`python -m chebin.preparing_data.create_files --skip-lotus-all`. Without a
+mapping cache the step is skipped with a message.
+
+To map everything again (a model change, or one consistent run for a paper),
+`sbatch jobs/run_lotus_all.sh --remap` keeps the old cache as
+`structure_to_chebi.<date>.tsv` and starts from a fresh download.

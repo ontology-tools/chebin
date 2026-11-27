@@ -131,6 +131,21 @@ def load_leaf_maps(
     )
 
 
+def local_match(
+    inchikey: str,
+    smiles: list[str],
+    inchikey_map: dict[str, str],
+    smiles_map: dict[str, str],
+) -> dict | None:
+    """Steps 1-2: exact InChIKey, then SMILES, match to a ChEBI leaf; or None."""
+    if inchikey in inchikey_map:
+        return {"chebi_ids": inchikey_map[inchikey], "source": "inchikey"}
+    smiles_hit = next((s for s in smiles if s in smiles_map), None)
+    if smiles_hit:
+        return {"chebi_ids": smiles_map[smiles_hit], "source": "smiles"}
+    return None
+
+
 def load_done(cache_path: Path) -> set[str]:
     """InChIKeys already in the cache, except those that ended in an error."""
     if not cache_path.exists():
@@ -231,21 +246,14 @@ def map_structures(
         t_local = time.perf_counter()
         api_todo = []
         for inchikey in todo:
-            if inchikey in inchikey_map:
-                record(
-                    inchikey,
-                    {"chebi_ids": inchikey_map[inchikey], "source": "inchikey"},
-                )
-                continue
-            smiles_hit = next(
-                (s for s in candidates[inchikey] if s in smiles_map),
-                None,
+            match = local_match(
+                inchikey,
+                candidates[inchikey],
+                inchikey_map,
+                smiles_map,
             )
-            if smiles_hit:
-                record(
-                    inchikey,
-                    {"chebi_ids": smiles_map[smiles_hit], "source": "smiles"},
-                )
+            if match:
+                record(inchikey, match)
             elif not candidates[inchikey]:
                 record(inchikey, {"source": "unresolved", "error": "no SMILES"})
             else:

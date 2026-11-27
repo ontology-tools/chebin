@@ -19,7 +19,13 @@
 # resubmitted job keeps working on the same LOTUS snapshot. Pass --redownload
 # to force a fresh download (already-mapped InChIKeys are still reused).
 #
-# Usage: sbatch jobs/run_lotus_all.sh [--redownload]
+# This is the one-off full mapping (about 2h20 with 10 workers). Each month,
+# create_files tops it up instead (lotus/update.py). Pass --remap to map
+# everything again, e.g. when the monthly Chebifier model check warns that the
+# model behind best_model has changed: the old cache is kept as
+# structure_to_chebi.<date>.tsv, and LOTUS is downloaded fresh.
+#
+# Usage: sbatch jobs/run_lotus_all.sh [--redownload | --remap]
 # Extra settings via environment, e.g.:
 #   WORKERS=20 SMILES_ORDER=connectivity-first sbatch jobs/run_lotus_all.sh
 
@@ -37,7 +43,17 @@ LOTUS_DIR=data/lotus
 WORKERS=${WORKERS:-10}
 SMILES_ORDER=${SMILES_ORDER:-isomeric-first}
 
-if [[ "${1:-}" == "--redownload" || ! -f "$LOTUS_DIR/structures.csv" ]]; then
+if [[ "${1:-}" == "--remap" && -f "$LOTUS_DIR/structure_to_chebi.tsv" ]]; then
+    STAMP=$(date +%Y%m%d)
+    for f in structure_to_chebi.tsv structure_to_chebi_manifest.json; do
+        if [[ -f "$LOTUS_DIR/$f" ]]; then
+            mv "$LOTUS_DIR/$f" "$LOTUS_DIR/${f%.*}.$STAMP.${f##*.}"
+        fi
+    done
+    echo "== Old cache kept as $LOTUS_DIR/structure_to_chebi.$STAMP.tsv"
+fi
+
+if [[ "${1:-}" == "--redownload" || "${1:-}" == "--remap" || ! -f "$LOTUS_DIR/structures.csv" ]]; then
     echo "== Downloading all of LOTUS ($(date))"
     python -m chebin.preparing_data.lotus.download_all --out "$LOTUS_DIR"
 else

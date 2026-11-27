@@ -1,9 +1,12 @@
 """Create all derived data files for the project."""
 
+import argparse
 import json
 import os
 import shutil
+import sys
 import time
+import traceback
 from datetime import UTC
 from pathlib import Path
 
@@ -256,9 +259,11 @@ def cleanup_old_data_folders(old_data_folder="data", max_folders=3):
         shutil.rmtree(folder)
 
 
-def create_all_files_with_backup(data_folder="data"):
+def create_all_files_with_backup(data_folder="data", lotus_all=True):
     """
     Create all derived data files for the project, with a backup of the old data folder. Observe that this function can take up to an hour to run.
+
+    lotus_all: also update the any-organism LOTUS data (see create_all_files).
     """
     data_folder_new = f"{data_folder}_new"
 
@@ -286,7 +291,18 @@ def create_all_files_with_backup(data_folder="data"):
             f"skipping the HMDB copy.",
         )
 
-    create_all_files(data_folder=data_folder_new)
+    # The any-organism LOTUS mapping cache (data/lotus/) took hours of API
+    # calls to build and is only topped up each month, so it is carried over
+    # with the last LOTUS snapshot (kept if the new download fails).
+    if lotus_all:
+        # Imported here: chebin/__init__ imports this module, and a top-level
+        # import would make `python -m chebin.preparing_data.lotus.update` warn.
+        from chebin.preparing_data.lotus.update import carry_over
+
+        copied = carry_over(f"{data_folder}/lotus", f"{data_folder_new}/lotus")
+        print(f"Carried over to '{data_folder_new}/lotus': {copied or 'nothing'}")
+
+    create_all_files(data_folder=data_folder_new, lotus_all=lotus_all)
 
     ### Finalize folder structure: rename old data and move data_new to data
     print("Finalizing folder structure...")
@@ -300,11 +316,17 @@ def create_all_files_with_backup(data_folder="data"):
     cleanup_old_data_folders(old_data_folder=data_folder, max_folders=3)
 
 
-def create_all_files(data_folder="data"):
+def create_all_files(data_folder="data", lotus_all=True):
     """
     Create all derived data files for the project. Observe that this function can take up to an hour to run.
     Args:
         data_folder (str): Path to the folder where the data files will be created. Defaults to "data".
+        lotus_all (bool): Also run the monthly update of the any-organism LOTUS
+            data in ``<data_folder>/lotus`` (``lotus/update.py``): new download,
+            recheck against the new ChEBI, Chebifier model check, new
+            structures, taxon index. Skipped when there is no mapping cache
+            yet (the full mapping is ``jobs/run_lotus_all.sh``). A failure here
+            is reported but does not stop the rest of the data from being used.
     """
 
     # ChEBI's SMILES routinely trip RDKit's "Omitted undefined stereo", "Can't
@@ -721,6 +743,26 @@ def create_all_files(data_folder="data"):
         output_json=f"{data_folder}/recon3d_leaves.json",
     )
 
+    if lotus_all:
+        from chebin.preparing_data.lotus.update import update_lotus
+
+        print("Updating the any-organism LOTUS data...")
+        try:
+            _run_stage(
+                "update_lotus_all",
+                stage_timings,
+                update_lotus,
+                lotus_dir=f"{data_folder}/lotus",
+                data_dir=data_folder,
+            )
+        except Exception:  # noqa: BLE001 -- the other backgrounds are still fine
+            traceback.print_exc()
+            print(
+                "WARNING: the LOTUS update failed; the any-organism LOTUS data "
+                "is last month's (its taxon index may not match this ChEBI).",
+                file=sys.stderr,
+            )
+
     ### Label the two subfolders so a user opening the data folder can tell at a glance
     ### which files matter and what deleting the rest costs.
     write_folder_readme(source_dir, SOURCE_README)
@@ -741,4 +783,11 @@ def create_all_files(data_folder="data"):
 
 
 if __name__ == "__main__":
-    create_all_files_with_backup()
+    parser = argparse.ArgumentParser(description="Rebuild all data files.")
+    parser.add_argument(
+        "--skip-lotus-all",
+        action="store_true",
+        help="Don't update the any-organism LOTUS data (data/lotus)",
+    )
+    args = parser.parse_args()
+    create_all_files_with_backup(lotus_all=not args.skip_lotus_all)
