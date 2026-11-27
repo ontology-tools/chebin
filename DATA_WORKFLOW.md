@@ -354,8 +354,8 @@ restricted backgrounds above, so it plugs into the website as
 
 Download every LOTUS compound--taxon occurrence from Wikidata in one go, split
 into thin tables, then map every structure to ChEBI once. Neither step is run by
-`create_files.py`. Building a background for any taxon from the result is not
-written yet.
+`create_files.py`. A background for any taxon is then built from the result in
+seconds (see "Build a background for one taxon" below).
 
 Both steps run as one SLURM job (download about a minute, mapping about 1.5--2
 hours at 10 parallel Chebifier requests):
@@ -416,3 +416,28 @@ Output in `data/lotus/`:
   model alias and time
 - `structure_to_chebi_manifest.json`: per run, start and end time, duration
   (local match and API separately), settings and counts per source
+
+### Build a background for one taxon
+
+```bash
+python -m chebin.preparing_data.lotus.build_background --taxon Q158695
+python -m chebin.preparing_data.lotus.build_background --taxon Penicillium
+```
+
+`--taxon` is a Wikidata QID or an exact scientific or English common name (an
+ambiguous name lists the candidates). The taxon and all its sub-taxa (parent
+taxon links; synonyms are not followed) give the compounds, the cache gives
+their ChEBI IDs, and the IDs are expanded to leaves with the same rules as
+`gather_narrow_leaves`: deepest IDs only, leaves kept, other classes expanded to
+their leaves unless they have more than 150. Obsolete ChEBI IDs are first
+replaced through `chebi_replaced_by_map.json`. No network calls.
+
+Output: `data/lotus/backgrounds/<name>_leaves.json` with
+
+- `narrow_leaves`: the leaf list every enrichment function reads, so the file
+  can be passed as `narrow_background_leaves_json`
+- `entries`: per compound (Wikidata QID) its name, InChIKeys, ChEBI IDs, source,
+  status (`ok`, `over_cap`, `unresolved`, `unknown_id`, `not_mapped`) and its
+  own leaves, so the number of leaves per compound is known
+- `counts`, the LOTUS download date, the Chebifier model alias and the build
+  time
