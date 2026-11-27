@@ -9,11 +9,11 @@
 #SBATCH --time=2:00:00
 #SBATCH --account metabolinkai
 
-# Rebuild only the LOTUS-based backgrounds (broad human, Arabidopsis) with the
-# current code, reusing the ChEBI and HMDB files in data/. The files it
+# Rebuild the restricted backgrounds (broad human, Arabidopsis, Recon3D) with
+# the current code, reusing the ChEBI and HMDB files in data/. The files it
 # overwrites are backed up to data/backup_lotus_backgrounds_<timestamp>/.
 #
-# Usage: sbatch jobs/run_rebuild_lotus_backgrounds.sh [--no-download]
+# Usage: sbatch jobs/run_rebuild_lotus_backgrounds.sh [--no-download] [--skip-recon3d]
 
 set -euo pipefail
 

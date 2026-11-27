@@ -502,10 +502,10 @@ follows:
    protonation or tautomer states), and these are typically genuinely distinct
    structures rather than duplicates, so none were discarded in favour of a
    single "primary" one.
-2. If none of the listed IDs is a leaf, each was expanded to its leaf
-   descendants, excluding any class with more than 150 leaf descendants (the
-   same cutoff as for the Human background, to avoid over-generic classes, but
-   applied per class here rather than per compound).
+2. If none of the listed IDs is a leaf, they were expanded to their leaf
+   descendants, unless together they had more than 150 leaf descendants: then
+   the compound was excluded (the same per-compound cutoff as for the Human
+   background, to avoid over-generic classes).
 3. For compounds with no ChEBI annotation at all, a ChEBI cross-reference was
    attempted via [UniChem](https://www.ebi.ac.uk/unichem/), first by InChIKey,
    then by HMDB ID (Recon3D stores HMDB IDs in an older 5-digit format, which

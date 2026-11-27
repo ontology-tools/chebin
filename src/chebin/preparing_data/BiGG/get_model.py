@@ -10,12 +10,16 @@ import pandas as pd
 import requests
 
 from chebin.calculations.fishers_calculations import normalize_id
-from chebin.calculations.predicted_parents import LEAF_EXPANSION_LIMIT
+from chebin.calculations.predicted_parents import (
+    LEAF_EXPANSION_LIMIT,
+    exceeds_leaf_limit,
+)
 
 MODEL_URL_TEMPLATE = "http://bigg.ucsd.edu/static/models/{model_id}.json"
 UNICHEM_URL = "https://www.ebi.ac.uk/unichem/api/v1/compounds"
 UNICHEM_HMDB_SOURCE_ID = 18  # UniChem's source ID for HMDB
-# Skip expanding a class this generic: the same cutoff as everywhere else.
+# A compound whose classes together have more leaf descendants than this is
+# left out: the same per-compound cutoff as everywhere else.
 MAX_LEAF_DESCENDANTS = LEAF_EXPANSION_LIMIT
 
 
@@ -102,11 +106,11 @@ def resolve_to_leaves(
     candidate_chebi_ids,
     leaf_ids,
     class_to_leaf_map,
-    max_descendants=MAX_LEAF_DESCENDANTS,
 ):
-    """Keep candidates that are already leaves; if none are, expand non-leaf
-    candidates to their leaf descendants, skipping any class with more than
-    `max_descendants` (too generic to usefully narrow the background).
+    """Keep candidates that are already leaves; if none are, expand the
+    non-leaf candidates to their leaf descendants, unless together they have
+    more than LEAF_EXPANSION_LIMIT leaf descendants (too generic to usefully
+    narrow the background): then the compound gets no leaves.
 
     Returns (resolved_leaves, method) where method is 'leaf', 'expansion', or 'none'.
     """
@@ -116,11 +120,12 @@ def resolve_to_leaves(
     if leaf_hits:
         return leaf_hits, "leaf"
 
-    expanded = set()
-    for candidate in candidates:
-        descendants = class_to_leaf_map.get(candidate, [])
-        if descendants and len(descendants) <= max_descendants:
-            expanded.update(descendants)
+    def leaves_of(candidate):
+        return class_to_leaf_map.get(candidate, [])
+
+    if exceeds_leaf_limit(candidates, leaves_of):
+        return set(), "none"
+    expanded = set().union(*(leaves_of(c) for c in candidates))
     if expanded:
         return expanded, "expansion"
 

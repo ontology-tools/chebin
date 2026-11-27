@@ -329,16 +329,21 @@ are skipped entirely.
 
 Output: `data/arabidopsis_thaliana_leaves.json`
 
-### Rebuilding only the LOTUS-based backgrounds
+### Rebuilding only the restricted backgrounds
 
-After a change that only affects the LOTUS steps (for example the SMILES order
-sent to Chebifier; isomeric SMILES are sent first since 2026-11-27), rebuild the
-broad human and Arabidopsis backgrounds without rebuilding ChEBI or HMDB:
+After a change that only affects the background steps (for example the SMILES
+order sent to Chebifier; isomeric SMILES are sent first since 2026-11-27, or the
+leaf rules; the 150 cap is per compound since 2026-11-27), rebuild the broad
+human, Arabidopsis and Recon3D backgrounds without rebuilding ChEBI or HMDB:
 
 ```bash
 sbatch jobs/run_rebuild_lotus_backgrounds.sh                # fresh LOTUS download
 sbatch jobs/run_rebuild_lotus_backgrounds.sh --no-download  # reuse source_files/
+sbatch jobs/run_rebuild_lotus_backgrounds.sh --skip-recon3d # no UniChem calls
 ```
+
+Recon3D is rebuilt from `source_files/Recon3D.json` (not downloaded again); its
+UniChem lookups take about 10--15 minutes.
 
 The overwritten files are first copied to
 `data/backup_lotus_backgrounds_<timestamp>/`, and the log ends with the leaf
