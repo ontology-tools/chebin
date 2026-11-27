@@ -353,9 +353,23 @@ restricted backgrounds above, so it plugs into the website as
 ## All of LOTUS (for backgrounds of any organism; work in progress)
 
 Download every LOTUS compound--taxon occurrence from Wikidata in one go, split
-into thin tables. This takes about a minute and is not run by `create_files.py`.
-The later steps (mapping each structure to ChEBI once and building a background
-for any taxon) are not written yet.
+into thin tables, then map every structure to ChEBI once. Neither step is run by
+`create_files.py`. Building a background for any taxon from the result is not
+written yet.
+
+Both steps run as one SLURM job (download about a minute, mapping about 1.5--2
+hours at 10 parallel Chebifier requests):
+
+```bash
+sbatch jobs/run_lotus_all.sh                 # reuses data/lotus/ if present
+sbatch jobs/run_lotus_all.sh --redownload    # fresh LOTUS snapshot
+WORKERS=20 sbatch jobs/run_lotus_all.sh      # more parallel requests
+```
+
+The mapping is resumable: if the job stops, submit it again and it continues,
+retrying failed requests.
+
+### Download
 
 ```bash
 python -m chebin.preparing_data.lotus.download_all --out data/lotus/
@@ -380,3 +394,25 @@ per-organism CSV fresh, so both come from the same Wikidata state):
 ```bash
 python -m chebin.preparing_data.lotus.check_subset --taxon Q15978631
 ```
+
+### Map structures to ChEBI
+
+```bash
+python -m chebin.preparing_data.lotus.map_structures
+```
+
+Each unique InChIKey is resolved once, in this order: InChIKey match against the
+ChEBI leaf classes, SMILES match against the leaf classes, ChEBI Lookup on the
+Chebifier API (several hits: the lowest ChEBI ID), and Chebifier classification
+into direct parents. Isomeric SMILES are sent before connectivity SMILES
+(`--smiles-order connectivity-first` reproduces the per-organism pipeline
+exactly). Only ChEBI IDs are stored; leaves are derived when a background is
+built.
+
+Output in `data/lotus/`:
+
+- `structure_to_chebi.tsv`: InChIKey, SMILES, ChEBI IDs, source (`inchikey`,
+  `smiles`, `lookup`, `chebifier_parents`, `unresolved` or `error`), Chebifier
+  model alias and time
+- `structure_to_chebi_manifest.json`: per run, start and end time, duration
+  (local match and API separately), settings and counts per source
