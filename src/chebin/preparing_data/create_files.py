@@ -324,9 +324,9 @@ def create_all_files(data_folder="data", lotus_all=True):
         lotus_all (bool): Also run the monthly update of the any-organism LOTUS
             data in ``<data_folder>/lotus`` (``lotus/update.py``): new download,
             recheck against the new ChEBI, Chebifier model check, new
-            structures, taxon index. Skipped when there is no mapping cache
-            yet (the full mapping is ``jobs/run_lotus_all.sh``). A failure here
-            is reported but does not stop the rest of the data from being used.
+            structures, taxon index. Without a mapping cache yet, all of LOTUS
+            is mapped (once, about 2-3 hours). A failure here is reported but
+            does not stop the rest of the data from being used.
     """
 
     # ChEBI's SMILES routinely trip RDKit's "Omitted undefined stereo", "Can't

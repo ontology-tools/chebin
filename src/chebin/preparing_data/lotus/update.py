@@ -18,6 +18,8 @@ keeps it current after each ChEBI update. It runs at the end of
    remap is due (``sbatch jobs/run_lotus_all.sh --remap``). The result is saved
    in ``model_check.json``. A changed ChEBI Lookup result is counted apart.
 4. **Map new structures** only (``map_structures`` skips cached InChIKeys).
+   Without a cache (e.g. on a new server) every structure is mapped here:
+   the one-off full mapping, about 2-3 hours, with steps 2-3 skipped.
 5. **Index the taxa** again (``taxon_index``): leaf counts depend on ChEBI.
 6. **Clear** the backgrounds built on demand (``backgrounds/``): they were
    built with the previous ChEBI files.
@@ -111,6 +113,7 @@ def carry_over(old_lotus_dir: str | Path, new_lotus_dir: str | Path) -> list[str
 def download_fresh(lotus_dir: str | Path) -> bool:
     """Download all of LOTUS; replace the snapshot only if everything worked."""
     lotus_dir = Path(lotus_dir)
+    lotus_dir.mkdir(parents=True, exist_ok=True)
     tmp = lotus_dir / ".download"
     shutil.rmtree(tmp, ignore_errors=True)
     try:
@@ -311,13 +314,18 @@ def update_lotus(
     smiles_csv = data_dir / "removed_leaf_classes_with_smiles.csv"
     report: dict = {"started_at": _now()}
 
-    if not cache_path.exists():
+    # No cache yet (e.g. a new server): map everything now. The mapping is
+    # resumable, so an interrupted first run continues on the next one.
+    full_mapping = not cache_path.exists()
+    lotus_dir.mkdir(parents=True, exist_ok=True)
+    report["full_mapping"] = full_mapping
+    if full_mapping:
         print(
-            f"No mapping cache at {cache_path}: skipping the LOTUS update. Run "
-            "the full mapping once with: sbatch jobs/run_lotus_all.sh",
-            file=sys.stderr,
+            f"No mapping cache at {cache_path}: mapping all of LOTUS now. This "
+            "takes about 2-3 hours (Chebifier API, "
+            f"{workers} parallel requests).",
+            flush=True,
         )
-        return {**report, "skipped": "no mapping cache"}
 
     timings: dict[str, float] = {}
 
@@ -327,17 +335,18 @@ def update_lotus(
         timings[name] = round(time.perf_counter() - start, 1)
         return result
 
-    if download:
+    if download or not (lotus_dir / "structures.csv").exists():
         report["downloaded"] = timed("download", download_fresh, lotus_dir)
-    report["recheck"] = timed(
-        "recheck",
-        recheck_cache,
-        lotus_dir,
-        inchikeys_csv,
-        smiles_csv,
-        cache_path,
-    )
-    if model_check:
+    if not full_mapping:
+        report["recheck"] = timed(
+            "recheck",
+            recheck_cache,
+            lotus_dir,
+            inchikeys_csv,
+            smiles_csv,
+            cache_path,
+        )
+    if model_check and not full_mapping:
         report["model_check"] = timed(
             "model_check",
             check_chebifier_model,

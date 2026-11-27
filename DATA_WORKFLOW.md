@@ -508,7 +508,9 @@ aside, so it first copies the cache and the last LOTUS snapshot into the new
 folder. A LOTUS failure is reported but doesn't stop the rest of the data from
 being used. Skip the whole step with
 `python -m chebin.preparing_data.create_files --skip-lotus-all`. Without a
-mapping cache the step is skipped with a message.
+mapping cache (e.g. on a new server) the step does the full mapping itself, once
+(about 2--3 hours, steps 2--3 skipped); the mapping is resumable, so an
+interrupted run continues the next month.
 
 To map everything again (a model change, or one consistent run for a paper),
 `sbatch jobs/run_lotus_all.sh --remap` keeps the old cache as

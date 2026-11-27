@@ -183,6 +183,29 @@ def test_carry_over_copies_cache_and_snapshot_not_backgrounds(toy, tmp_path):
     assert not (tmp_path / "new" / "lotus" / "backgrounds").exists()
 
 
-def test_update_without_a_cache_is_skipped(tmp_path):
+def test_update_without_a_cache_maps_everything(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_download(lotus_dir):
+        calls.append("download")
+        (lotus_dir / "structures.csv").write_text("compound,inchikey\n")
+        return True
+
+    def fake_map(lotus_dir, cache_path, **kwargs):
+        calls.append("map")
+        cache_path.write_text("inchikey\n")
+        return {"resolved_this_run": {"inchikey": 1}}
+
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("nothing to recheck or compare without a cache")
+
+    monkeypatch.setattr(update, "download_fresh", fake_download)
+    monkeypatch.setattr(update, "map_structures", fake_map)
+    monkeypatch.setattr(update, "recheck_cache", must_not_run)
+    monkeypatch.setattr(update, "check_chebifier_model", must_not_run)
+    monkeypatch.setattr(update, "build_taxon_index", lambda *a: ["taxon"])
+
     report = update.update_lotus(tmp_path / "lotus", tmp_path, download=False)
-    assert report["skipped"] == "no mapping cache"
+    assert calls == ["download", "map"]
+    assert report["full_mapping"] is True
+    assert report["taxa_indexed"] == 1
