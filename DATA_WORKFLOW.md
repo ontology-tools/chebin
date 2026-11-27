@@ -418,10 +418,18 @@ python -m chebin.preparing_data.lotus.map_structures
 
 Each unique InChIKey is resolved once, in this order: InChIKey match against the
 ChEBI leaf classes, SMILES match against the leaf classes, ChEBI Lookup on the
-Chebifier API (several hits: the lowest ChEBI ID), and Chebifier classification
-into direct parents. Isomeric SMILES are sent before connectivity SMILES, as in
-the per-organism pipeline (`--smiles-order connectivity-first` gives the order
-used before 2026-11-27). Only ChEBI IDs are stored; leaves are derived when a
+Chebifier API (several hits: the lowest ChEBI ID), a skeleton match, and
+Chebifier classification into direct parents. The skeleton match (since
+2026-11-27, `preparing_data/skeleton_match.py`) is for structures without
+stereochemistry that Lookup missed: they get the ChEBI leaves with the same
+InChIKey skeleton and protonation, i.e. their stereoisomers (LOTUS
+tetrahydrofolic acid -> the (6S), (6R) and unspecified forms), instead of
+Chebifier's often very broad parent classes. The same step runs in
+`find_missing_chebis` for the existing backgrounds, and
+`map_structures --apply-skeleton-match` applies it to an existing cache without
+API calls. Isomeric SMILES are sent before connectivity SMILES, as in the
+per-organism pipeline (`--smiles-order connectivity-first` gives the order used
+before 2026-11-27). Only ChEBI IDs are stored; leaves are derived when a
 background is built.
 
 Output in `data/lotus/`:
@@ -463,8 +471,8 @@ Output: `data/lotus/backgrounds/<name>_leaves.json` with
 python -m chebin.preparing_data.lotus.taxon_index
 ```
 
-For every taxon with at least 100 LOTUS compounds, `data/lotus/taxon_index.csv`
-gives what `build_background` would actually produce after the 150-leaf cap:
-`n_compounds`, `n_compounds_with_leaves` and `n_leaves`, plus names, rank and
-kingdom. Takes about a minute; `jobs/run_lotus_all.sh` runs it after the
-mapping.
+For every LOTUS taxon whose background has at least 100 leaves (`--min-leaves`),
+`data/lotus/taxon_index.csv` gives what `build_background` would actually
+produce after the 150-leaf cap: `n_compounds`, `n_compounds_with_leaves` and
+`n_leaves`, plus names, rank and kingdom. Takes about a minute;
+`jobs/run_lotus_all.sh` runs it after the mapping.
