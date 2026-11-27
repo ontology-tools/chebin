@@ -5,7 +5,12 @@ Runs against a toy hierarchy, so nothing here needs the data folder or network:
     root (CHEBI:1)
      └─ general (CHEBI:2, 200 leaves)
          ├─ specific (CHEBI:3, 10 leaves)
-         └─ broad sibling (CHEBI:4, 500 leaves)
+         ├─ broad sibling (CHEBI:4, 500 leaves)
+         ├─ medium sibling (CHEBI:5, 100 leaves, 5 shared with CHEBI:6)
+         └─ medium sibling (CHEBI:6, 100 leaves)
+
+The limit is per structure: its deepest parents together may have at most
+LEAF_EXPANSION_LIMIT leaves (the union), or none of them is used.
 """
 
 import pytest
@@ -13,6 +18,7 @@ import pytest
 from chebin.calculations import predicted_parents, smiles_lookup
 from chebin.calculations.predicted_parents import (
     LEAF_EXPANSION_LIMIT,
+    exceeds_leaf_limit,
     select_expandable_parents,
 )
 
@@ -28,12 +34,25 @@ def toy_hierarchy(monkeypatch):
         f"{IRI}2": [f"{IRI}1"],
         f"{IRI}3": [f"{IRI}2"],
         f"{IRI}4": [f"{IRI}2"],
+        f"{IRI}5": [f"{IRI}2"],
+        f"{IRI}6": [f"{IRI}2"],
     }
-    leaf_counts = {f"{IRI}1": 10_000, f"{IRI}2": 200, f"{IRI}3": 10, f"{IRI}4": 500}
+
+    def leaves(prefix, n):
+        return frozenset(f"{prefix}{i}" for i in range(n))
+
+    class_leaves = {
+        f"{IRI}1": leaves("root", 10_000),
+        f"{IRI}2": leaves("general", 200),
+        f"{IRI}3": leaves("specific", 10),
+        f"{IRI}4": leaves("broad", 500),
+        f"{IRI}5": leaves("medium", 100),
+        f"{IRI}6": leaves("medium", 5) | leaves("other", 95),
+    }
     monkeypatch.setattr(
         predicted_parents,
-        "_get_parent_map_and_leaf_counts",
-        lambda: (parent_map, leaf_counts),
+        "_get_parent_map_and_class_leaves",
+        lambda: (parent_map, class_leaves),
     )
     monkeypatch.setattr(predicted_parents, "_depth_memo", {})
 
@@ -46,11 +65,33 @@ def test_only_the_deepest_parent_is_kept():
     assert select_expandable_parents(["CHEBI:2", "CHEBI:3"]) == (["CHEBI:3"], [])
 
 
-def test_a_tied_deepest_parent_over_the_limit_is_skipped():
+def test_a_tied_deepest_parent_over_the_limit_skips_the_whole_structure():
     assert select_expandable_parents(["CHEBI:3", "CHEBI:4"]) == (
-        ["CHEBI:3"],
-        ["CHEBI:4"],
+        [],
+        ["CHEBI:3", "CHEBI:4"],
     )
+
+
+def test_tied_parents_each_within_the_limit_but_over_it_together_are_skipped():
+    # 100 + 100 leaves, 5 shared: 195 > 150
+    assert select_expandable_parents(["CHEBI:5", "CHEBI:6"]) == (
+        [],
+        ["CHEBI:5", "CHEBI:6"],
+    )
+
+
+def test_tied_parents_within_the_limit_together_are_kept():
+    assert select_expandable_parents(["CHEBI:3", "CHEBI:5"]) == (
+        ["CHEBI:3", "CHEBI:5"],
+        [],
+    )
+
+
+def test_exceeds_leaf_limit_counts_shared_leaves_once():
+    leaves = {"a": [str(i) for i in range(100)], "b": [str(i) for i in range(50, 150)]}
+    assert not exceeds_leaf_limit(["a", "b"], leaves.__getitem__)  # 150 leaves
+    leaves["b"].append("extra")
+    assert exceeds_leaf_limit(["a", "b"], leaves.__getitem__)  # 151 leaves
 
 
 def test_a_lone_parent_over_the_limit_is_skipped():
@@ -72,15 +113,26 @@ def _stub_chebifier(monkeypatch, parent_ids):
     monkeypatch.setattr(smiles_lookup, "_post_chebifier_json", post)
 
 
-def test_lookup_uses_only_the_expandable_parents(monkeypatch):
+def test_lookup_uses_the_deepest_parents_within_the_limit(monkeypatch):
+    _stub_chebifier(monkeypatch, ["2", "3", "5"])
+    chebi_ids, was_resolved, _, failure_reason, too_general = (
+        smiles_lookup.convert_smiles_to_chebi(VALID_REMOTE_SMILES, use_parents=True)
+    )
+    assert chebi_ids == ["CHEBI:3", "CHEBI:5"]
+    assert was_resolved is True
+    assert failure_reason is None
+    assert too_general == []
+
+
+def test_lookup_leaves_out_a_structure_with_one_too_general_parent(monkeypatch):
     _stub_chebifier(monkeypatch, ["2", "3", "4"])
     chebi_ids, was_resolved, _, failure_reason, too_general = (
         smiles_lookup.convert_smiles_to_chebi(VALID_REMOTE_SMILES, use_parents=True)
     )
-    assert chebi_ids == ["CHEBI:3"]
-    assert was_resolved is True
-    assert failure_reason is None
-    assert too_general == ["CHEBI:4"]
+    assert chebi_ids == []
+    assert was_resolved is False
+    assert failure_reason == "parents_too_general"
+    assert too_general == ["CHEBI:3", "CHEBI:4"]
 
 
 def test_lookup_reports_a_structure_whose_parents_are_all_too_general(monkeypatch):

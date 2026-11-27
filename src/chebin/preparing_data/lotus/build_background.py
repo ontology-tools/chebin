@@ -8,8 +8,9 @@ and expands them to ChEBI leaves with the same rules as ``gather_narrow_leaves``
 
 - several ChEBI IDs -> keep only the deepest (``filter_chebifier_parents``)
 - a leaf is kept as is
-- a non-leaf is replaced by its leaf descendants, unless it has more than
-  ``LEAF_EXPANSION_LIMIT`` (150) of them; then it adds no leaves
+- a non-leaf is replaced by its leaf descendants, unless the compound's
+  classes together have more than ``LEAF_EXPANSION_LIMIT`` (150) leaf
+  descendants; then the compound adds no leaves (``exceeds_leaf_limit``)
 
 ChEBI IDs that are obsolete in our ChEBI release are first replaced through
 ``chebi_replaced_by_map.json`` (ChEBI Lookup can run on an older release).
@@ -19,7 +20,7 @@ reads, so it can be passed as ``narrow_background_leaves_json``. It also has
 ``entries``: one per compound (Wikidata QID) with its ChEBI IDs, how they were
 found, a status and its own leaves, so each compound's leaf count is known.
 
-Statuses: ``ok`` (has leaves), ``over_cap`` (only classes above the cap),
+Statuses: ``ok`` (has leaves), ``over_cap`` (classes together above the cap),
 ``unresolved`` (no ChEBI ID found), ``unknown_id`` (ID not in our ChEBI data),
 ``not_mapped`` (InChIKey not in the cache yet).
 
@@ -43,6 +44,7 @@ import pandas as pd
 
 from chebin.calculations.predicted_parents import (
     LEAF_EXPANSION_LIMIT,
+    exceeds_leaf_limit,
     filter_chebifier_parents,
 )
 from chebin.preparing_data.lotus.subset import occurrences_for_taxon, parse_qid
@@ -128,8 +130,9 @@ class LeafExpander:
     def expand(self, chebi_id_values: Iterable[object]) -> dict:
         """Expand ``|``-separated ChEBI ID strings (one per InChIKey).
 
-        Returns ``status`` plus, when known, ``chebi_ids``, ``leaves``,
-        ``n_leaves``, ``over_cap_ids`` and ``n_leaves_over_cap``.
+        Returns ``status`` plus, when known, ``chebi_ids``, ``leaves`` and
+        ``n_leaves``; for an ``over_cap`` compound, ``class_leaf_counts`` (the
+        number of leaf descendants of each of its classes) instead.
         """
         chebi_ids: list[str] = []
         for value in chebi_id_values:
@@ -149,26 +152,26 @@ class LeafExpander:
             iris = filter_chebifier_parents(iris, self.parent_map, memo=self.depth_memo)
         result: dict = {"chebi_ids": [iri.removeprefix(IRI_PREFIX) for iri in iris]}
 
-        leaves: set[str] = set()
-        capped: list[str] = []
-        n_over_cap = 0
-        for iri in iris:
+        def leaves_of(iri: str) -> list[str]:
             if iri in self.leaf_iris:
-                leaves.add(iri)
-                continue
-            descendants = self.class_to_leaves.get(iri, [])
-            if len(descendants) > LEAF_EXPANSION_LIMIT:
-                capped.append(iri.removeprefix(IRI_PREFIX))
-                self.over_cap_classes[iri.removeprefix(IRI_PREFIX)] += 1
-                n_over_cap += len(descendants)
-            else:
-                leaves.update(descendants)
-        if capped:
-            result.update(over_cap_ids=capped, n_leaves_over_cap=n_over_cap)
+                return [iri]
+            return self.class_to_leaves.get(iri, [])
+
+        if exceeds_leaf_limit(iris, leaves_of):
+            for chebi_id in result["chebi_ids"]:
+                self.over_cap_classes[chebi_id] += 1
+            result.update(
+                status="over_cap",
+                class_leaf_counts={
+                    iri.removeprefix(IRI_PREFIX): len(leaves_of(iri)) for iri in iris
+                },
+            )
+            return result
+        leaves = set().union(*(leaves_of(iri) for iri in iris))
         if leaves:
             result.update(status="ok", n_leaves=len(leaves), leaves=sorted(leaves))
         else:
-            result["status"] = "over_cap" if capped else "unknown_id"
+            result["status"] = "unknown_id"
         return result
 
 
@@ -271,7 +274,10 @@ def build_background(
 
     print(f"{label} ({qid}, {payload['rank']}): {payload['counts']}")
     if payload["top_over_cap_classes"]:
-        print(f"Most frequent classes over the cap: {payload['top_over_cap_classes']}")
+        print(
+            "Most frequent classes of compounds over the cap: "
+            f"{payload['top_over_cap_classes']}",
+        )
     if statuses.get("not_mapped"):
         print(
             f"WARNING: {statuses['not_mapped']} compounds are not in the mapping "

@@ -93,8 +93,8 @@
     {% if too_general_excluded %}
     {% set n = too_general_excluded | length %}
     <p class="mb-0">
-        {{ n }} structure{{ '' if n == 1 else 's' }} had no ChEBI entry, and every parent
-        class predicted for {{ 'it' if n == 1 else 'them' }} was too general to use, so
+        {{ n }} structure{{ '' if n == 1 else 's' }} had no ChEBI entry, and the parent
+        classes predicted for {{ 'it' if n == 1 else 'them' }} were too general to use, so
         {{ 'it was' if n == 1 else 'they were' }} left out. See
         <a href="#too-general-parents" class="alert-link">the list underneath the
         results table</a>.
@@ -239,7 +239,7 @@
 </ul>
 {% endif %}
 {% if too_general_parent_matches %}
-<p class="muted-log" id="too-general-parents"><strong>Predicted parents too general to use</strong> (more than {{ leaf_expansion_limit }} leaf classes, so not expanded):</p>
+<p class="muted-log" id="too-general-parents"><strong>Predicted parents too general to use</strong> (together more than {{ leaf_expansion_limit }} leaf classes, so the structure was left out):</p>
 <ul class="muted-log" style="margin-left: 20px;">
 {% for match in too_general_parent_matches %}
     <li>{{ match.smiles }} &rarr; skipped {{ match.skipped | join(', ') }}{% if match.used %}; used {{ match.used | join(', ') }}{% else %}; no other parents, so not included in analysis{% endif %}</li>

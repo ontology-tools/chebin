@@ -38,6 +38,7 @@ from chebin.calculations.multiple_test_corrections import (
 )
 from chebin.calculations.predicted_parents import (
     LEAF_EXPANSION_LIMIT,
+    exceeds_leaf_limit,
     filter_chebifier_parents,
 )
 from chebin.calculations.smiles_lookup import smiles_list_to_studyset
@@ -80,7 +81,9 @@ def gather_narrow_leaves(
     - Read all ChEBI IDs from `compounds_tsv` (supports ';' or '|' separators).
     - For entities with multiple ChEBI IDs, filter to keep only the deepest ones in hierarchy.
     - If an ID is already a leaf (present in `leaves_csv` IRI column), keep it.
-    - Otherwise, expand to all leaf descendants using `class_to_leaf_map`.
+    - Otherwise, expand to all leaf descendants using `class_to_leaf_map`,
+      unless the entity's IDs together have more than LEAF_EXPANSION_LIMIT leaf
+      descendants: then the entity adds no leaves.
     - Save the resulting unique leaf IRIs to `output_json`.
     """
 
@@ -116,6 +119,12 @@ def gather_narrow_leaves(
     seeds_seen = 0
     multi_id_entities = 0
     skipped_classes = set()
+    skipped_entities = 0
+
+    def leaves_of(iri):
+        if iri in leaf_iris:
+            return [iri]
+        return class_to_leaf_map.get(iri, [])
 
     with open(compounds_tsv, encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f, delimiter="\t")
@@ -140,25 +149,18 @@ def gather_narrow_leaves(
                 seed_iris = filter_chebifier_parents(seed_iris, chebi_parent_map)
                 multi_id_entities += 1
 
-            # Process each (filtered) ChEBI ID.
+            seeds_seen += len(seed_iris)
+
+            # An entity whose classes together have very many leaf descendants
+            # is left out, to avoid inflating the background with high-level
+            # classes. Counted per entity; the classes are recorded as a set so
+            # the summary counts distinct classes rather than occurrences.
+            if exceeds_leaf_limit(seed_iris, leaves_of):
+                skipped_entities += 1
+                skipped_classes.update(seed_iris)
+                continue
             for seed_iri in seed_iris:
-                seeds_seen += 1
-
-                if seed_iri in leaf_iris:
-                    narrow_leaves.add(seed_iri)
-                    continue
-
-                descendants = class_to_leaf_map.get(seed_iri, [])
-
-                # Classes with very many leaf descendants are not expanded, to avoid
-                # inflating the background with high-level classes. Recorded as a set
-                # so the summary counts distinct classes rather than occurrences --
-                # the same handful of classes recurs across many rows.
-                if len(descendants) > LEAF_EXPANSION_LIMIT:
-                    skipped_classes.add(seed_iri)
-
-                else:
-                    narrow_leaves.update(descendants)
+                narrow_leaves.update(leaves_of(seed_iri))
 
     print(f"Processed {seeds_seen} ChEBI seed IDs")
     print(
@@ -166,8 +168,9 @@ def gather_narrow_leaves(
         f"to their deepest classes",
     )
     print(
-        f"Skipped expansion for {len(skipped_classes)} classes over the "
-        f"{LEAF_EXPANSION_LIMIT}-leaf threshold",
+        f"Left out {skipped_entities} entities whose classes together have more "
+        f"than {LEAF_EXPANSION_LIMIT} leaf descendants "
+        f"({len(skipped_classes)} distinct classes)",
     )
 
     payload = {

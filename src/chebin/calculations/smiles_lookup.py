@@ -221,8 +221,8 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False, return_match_type=
     - ``"lookup_error"``: Chebifier was reached but answered with an error or an
       unusable response, so a retry is unlikely to help.
 
-    - ``"parents_too_general"``: parents were predicted, but every one of them
-      has more leaves than the expansion limit (see too_general_parents).
+    - ``"parents_too_general"``: parents were predicted, but together they
+      have more leaves than the expansion limit (see too_general_parents).
 
     In both lookup cases the structure may well be fine, so it must not be
     reported as invalid.
@@ -235,9 +235,9 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False, return_match_type=
     lookup), fall back to a remote classification call and use its direct
     parent ChEBI IDs instead of leaving the SMILES unresolved. As when the
     restricted backgrounds are built (see :mod:`chebin.calculations.predicted_parents`),
-    only the deepest predicted parents are used, and any with more than
-    LEAF_EXPANSION_LIMIT leaves are left out and listed in too_general_parents
-    -- which is filled whether or not other parents were kept.
+    only the deepest predicted parents are used, and if together they have
+    more than LEAF_EXPANSION_LIMIT leaves, none is used: they are all listed
+    in too_general_parents and the structure is left out.
     """
     (
         local_smiles_to_chebi,
@@ -427,14 +427,16 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False, return_match_type=
                         f"Classification response content: {preview(classification)}",
                     )
             # Same rules as when the restricted backgrounds are built: only the
-            # deepest predicted parents, and none too general to expand.
+            # deepest predicted parents, and only if together they aren't too
+            # general to expand.
             kept_ids, too_general_parents = select_expandable_parents(
                 list(dict.fromkeys(predicted_ids)),
             )
             if too_general_parents:
                 print(
-                    f"Not expanding predicted parents over {LEAF_EXPANSION_LIMIT} "
-                    f"leaves for SMILES {cleaned_smiles}: {too_general_parents}",
+                    f"Not expanding predicted parents with together over "
+                    f"{LEAF_EXPANSION_LIMIT} leaves for SMILES {cleaned_smiles}: "
+                    f"{too_general_parents}",
                 )
             chebi_ids.extend(kept_ids)
             if chebi_ids:

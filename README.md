@@ -470,10 +470,12 @@ them, not just the Chebifier parents --- only the deepest were kept, to avoid
 overly broad annotations. "Deepest" here means the longest path to a root of the
 ChEBI hierarchy, i.e. this should represent the most specific class. Where a
 matched ChEBI ID corresponded to a non-leaf class in the ontology, it was
-expanded to its leaf descendants; classes with more than 150 leaf descendants
-were excluded to prevent high-level classes from disproportionately inflating
-the background. The resulting set of leaf classes was used to form the
-restricted background for the enrichment analysis.
+expanded to its leaf descendants, unless the entity's (deepest) classes together
+had more than 150 leaf descendants: then the entity was excluded, to prevent
+high-level classes from disproportionately inflating the background. Structures
+in a study set that are linked through Chebifier's predicted parents follow the
+same rule. The resulting set of leaf classes was used to form the restricted
+background for the enrichment analysis.
 
 #### Human background - narrow (Recon3D)
 
@@ -502,7 +504,8 @@ follows:
    single "primary" one.
 2. If none of the listed IDs is a leaf, each was expanded to its leaf
    descendants, excluding any class with more than 150 leaf descendants (the
-   same cutoff used for the Human background, to avoid over-generic classes).
+   same cutoff as for the Human background, to avoid over-generic classes, but
+   applied per class here rather than per compound).
 3. For compounds with no ChEBI annotation at all, a ChEBI cross-reference was
    attempted via [UniChem](https://www.ebi.ac.uk/unichem/), first by InChIKey,
    then by HMDB ID (Recon3D stores HMDB IDs in an older 5-digit format, which

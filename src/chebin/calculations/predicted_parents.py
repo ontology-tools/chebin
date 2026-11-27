@@ -8,19 +8,41 @@ used -- building the restricted backgrounds and resolving study-set SMILES on th
 website -- so a structure ends up represented the same way on both sides:
 
 1. Of several predicted parents, keep only the deepest in the hierarchy.
-2. Don't expand a class with more than :data:`LEAF_EXPANSION_LIMIT` leaves.
+2. If those classes together have more than :data:`LEAF_EXPANSION_LIMIT` leaf
+   descendants (the union of their leaves), the structure is left out: none
+   of its classes is expanded (:func:`exceeds_leaf_limit`).
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable, Iterable
 
 from chebin.calculations.data_files import CLASS_TO_LEAF_MAP, PARENT_MAP
 from chebin.config import require_data_path
 
-#: A class with more leaf descendants than this is not expanded, to keep
-#: high-level classes from inflating a background or study set.
+#: A structure whose classes together have more leaf descendants than this is
+#: left out, to keep high-level classes from inflating a background or study set.
 LEAF_EXPANSION_LIMIT = 150
+
+
+def exceeds_leaf_limit(
+    iris: Iterable[str],
+    leaves_of: Callable[[str], Iterable[str]],
+) -> bool:
+    """Whether one structure's classes span more than LEAF_EXPANSION_LIMIT leaves.
+
+    ``iris`` are the structure's (deepest) ChEBI classes and ``leaves_of`` gives
+    a class's leaf descendants (a leaf: itself). Counts the union, so leaves
+    shared by two classes are counted once.
+    """
+    span: set[str] = set()
+    for iri in iris:
+        span.update(leaves_of(iri))
+        if len(span) > LEAF_EXPANSION_LIMIT:
+            return True
+    return False
+
 
 _CHEBI_IRI_PREFIX = "http://purl.obolibrary.org/obo/CHEBI_"
 
@@ -85,38 +107,48 @@ def filter_chebifier_parents(parent_chebis, chebi_parent_map, memo=None):
 
 
 _parent_map = None
-_leaf_counts = None
+_class_leaves = None
 _depth_memo: dict[str, int] = {}
 
 
-def _get_parent_map_and_leaf_counts():
-    """Lazily load and memoize the parent map and per-class leaf counts.
+def _get_parent_map_and_class_leaves():
+    """Lazily load and memoize the parent map and the classes' leaves.
 
-    Only the counts are kept from the (large) class-to-leaf map, since the limit
-    check needs nothing else. Loaded on first use so that importing this module
-    doesn't require the data folder to be configured yet.
+    Only classes within the limit keep their leaf sets: a class over it
+    exceeds the limit by itself, so a placeholder of LEAF_EXPANSION_LIMIT + 1
+    items is enough there, and the (large) map isn't kept in memory. Loaded on
+    first use so that importing this module doesn't require the data folder to
+    be configured yet.
     """
-    global _parent_map, _leaf_counts
-    if _parent_map is None or _leaf_counts is None:
+    global _parent_map, _class_leaves
+    if _parent_map is None or _class_leaves is None:
         with open(require_data_path(PARENT_MAP), encoding="utf-8") as f:
             _parent_map = json.load(f)
         with open(require_data_path(CLASS_TO_LEAF_MAP), encoding="utf-8") as f:
-            _leaf_counts = {cls: len(leaves) for cls, leaves in json.load(f).items()}
-    return _parent_map, _leaf_counts
+            _class_leaves = {
+                cls: (
+                    frozenset(leaves)
+                    if len(leaves) <= LEAF_EXPANSION_LIMIT
+                    else range(LEAF_EXPANSION_LIMIT + 1)
+                )
+                for cls, leaves in json.load(f).items()
+            }
+    return _parent_map, _class_leaves
 
 
 def select_expandable_parents(parent_ids):
     """Apply both rules to one structure's predicted parents.
 
     parent_ids are ``CHEBI:123`` CURIEs as Chebifier's results are turned into.
-    Returns (kept, skipped_too_general), both as CURIEs: kept are the deepest
-    parents within the leaf limit; skipped_too_general are the deepest parents
-    left out for exceeding it. Parents dropped for not being the deepest are in
-    neither list -- the background builder doesn't report those either.
+    Returns (kept, skipped_too_general), both as CURIEs: the deepest parents
+    are all kept when together they have at most LEAF_EXPANSION_LIMIT leaf
+    descendants, and all skipped otherwise. Parents dropped for not being the
+    deepest are in neither list -- the background builder doesn't report those
+    either.
     """
     if not parent_ids:
         return [], []
-    parent_map, leaf_counts = _get_parent_map_and_leaf_counts()
+    parent_map, class_leaves = _get_parent_map_and_class_leaves()
 
     iris = [_CHEBI_IRI_PREFIX + cid.split(":", 1)[1] for cid in parent_ids]
     deepest = (
@@ -125,11 +157,8 @@ def select_expandable_parents(parent_ids):
         else iris
     )
 
-    kept, skipped = [], []
-    for iri in deepest:
-        curie = "CHEBI:" + iri.removeprefix(_CHEBI_IRI_PREFIX)
-        if leaf_counts.get(iri, 0) > LEAF_EXPANSION_LIMIT:
-            skipped.append(curie)
-        else:
-            kept.append(curie)
-    return kept, skipped
+    curies = ["CHEBI:" + iri.removeprefix(_CHEBI_IRI_PREFIX) for iri in deepest]
+    # A class missing from the map has no descendants: it is a leaf itself.
+    if exceeds_leaf_limit(deepest, lambda iri: class_leaves.get(iri, (iri,))):
+        return [], curies
+    return curies, []

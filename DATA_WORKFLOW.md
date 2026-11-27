@@ -452,7 +452,8 @@ ambiguous name lists the candidates). The taxon and all its sub-taxa (parent
 taxon links; synonyms are not followed) give the compounds, the cache gives
 their ChEBI IDs, and the IDs are expanded to leaves with the same rules as
 `gather_narrow_leaves`: deepest IDs only, leaves kept, other classes expanded to
-their leaves unless they have more than 150. Obsolete ChEBI IDs are first
+their leaves, unless a compound's classes together have more than 150 leaf
+descendants (then the compound adds no leaves). Obsolete ChEBI IDs are first
 replaced through `chebi_replaced_by_map.json`. No network calls.
 
 Output: `data/lotus/backgrounds/<name>_leaves.json` with
