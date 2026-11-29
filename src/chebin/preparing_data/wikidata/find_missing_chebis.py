@@ -218,8 +218,12 @@ def apply_skeleton_match(
 
     For rows resolved via Chebifier parents (Lookup found nothing) whose
     InChIKey has no stereo layer, use the ChEBI leaves with the same skeleton
-    instead (see ``chebin.preparing_data.skeleton_match``). Modifies ``df`` in
-    place and returns the number of rows changed. No API calls.
+    instead (see ``chebin.preparing_data.skeleton_match``). Rows that already
+    have a skeleton match get it again, so a change to the rules (e.g.
+    isotope-labelled leaves left out) reaches them too; one with no match any
+    more keeps its old leaves, with a warning (its parents were not saved).
+    Modifies ``df`` in place and returns the number of rows changed. No API
+    calls.
     """
     column = _inchikey_column(df)
     if column is None or "chebi_source" not in df.columns:
@@ -227,10 +231,19 @@ def apply_skeleton_match(
     if skeleton_index is None:
         skeleton_index = load_skeleton_index(inchikeys_csv)
     changed = 0
-    for idx in df.index[df["chebi_source"] == "parents_compounds"]:
+    rows = df.index[df["chebi_source"].isin(["parents_compounds", SKELETON_SOURCE])]
+    for idx in rows:
         leaves = skeleton_match(df.at[idx, column], skeleton_index)
-        if leaves:
-            df.at[idx, chebi_column] = "|".join(leaves)
+        if not leaves:
+            if df.at[idx, "chebi_source"] == SKELETON_SOURCE:
+                print(
+                    f"Warning: {df.at[idx, column]} has no skeleton match any "
+                    f"more; keeping its old ChEBI IDs",
+                )
+            continue
+        new = "|".join(leaves)
+        if df.at[idx, chebi_column] != new:
+            df.at[idx, chebi_column] = new
             df.at[idx, "chebi_source"] = SKELETON_SOURCE
             changed += 1
     return changed

@@ -22,6 +22,10 @@ from chebin.calculations.predicted_parents import (
     select_expandable_parents,
 )
 from chebin.config import require_data_path
+from chebin.preparing_data.skeleton_match import (
+    load_skeleton_index,
+    skeleton_match,
+)
 
 #: Local table asserting SMILES/InChIKey -> ChEBI ID for removed leaf classes, relative
 #: to the data folder (see chebin.config).
@@ -195,6 +199,19 @@ def _get_local_maps():
     return _local_maps
 
 
+_skeleton_index = None
+
+
+def _get_skeleton_index():
+    """Lazily load the skeleton index (same leaf table as the local maps)."""
+    global _skeleton_index
+    if _skeleton_index is None:
+        _skeleton_index = load_skeleton_index(
+            require_data_path(SMILES_INCHIKEY_LOOKUP_CSV),
+        )
+    return _skeleton_index
+
+
 def convert_smiles_to_chebi(smiles_string, use_parents=False, return_match_type=False):
     """Convert a single SMILES or InChI string to ChEBI IDs.
 
@@ -228,12 +245,17 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False, return_match_type=
     reported as invalid.
 
     match_type (only returned when return_match_type is True) says how the input
-    was linked: ``"exact"`` for its own ChEBI entry, ``"predicted_parents"`` for
-    Chebifier's predicted parent classes, or None if it wasn't linked.
+    was linked: ``"exact"`` for its own ChEBI entry, ``"stereoisomers"`` for
+    the skeleton match, ``"predicted_parents"`` for Chebifier's predicted parent
+    classes, or None if it wasn't linked.
 
     use_parents: if no direct ChEBI ID can be found (local table or remote
-    lookup), fall back to a remote classification call and use its direct
-    parent ChEBI IDs instead of leaving the SMILES unresolved. As when the
+    lookup), first try the skeleton match: a structure without stereochemistry
+    (InChIKey middle block ``UHFFFAOYSA``) is linked to its ChEBI stereoisomers
+    (see :mod:`chebin.preparing_data.skeleton_match`), as when the restricted
+    backgrounds are built. Otherwise fall back to a remote classification call
+    and use its direct parent ChEBI IDs instead of leaving the SMILES
+    unresolved. As when the
     restricted backgrounds are built (see :mod:`chebin.calculations.predicted_parents`),
     only the deepest predicted parents are used, and if together they have
     more than LEAF_EXPANSION_LIMIT leaves, none is used: they are all listed
@@ -302,6 +324,7 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False, return_match_type=
 
     # If no direct SMILES match exists, try InChIKey -> ChEBI using RDKit to compute
     # the InChIKey for the submitted SMILES.
+    user_inchikey = None
     try:
         if mol is not None:
             user_inchikey = inchi.MolToInchiKey(mol).upper()
@@ -389,6 +412,18 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False, return_match_type=
                 if len(matched_ids) > 1
                 else ""
             ),
+        )
+    elif use_parents and (
+        stereoisomers := skeleton_match(user_inchikey, _get_skeleton_index())
+    ):
+        # Same order as for the backgrounds: a structure without stereochemistry
+        # stands for its stereoisomers, which ChEBI has as leaves of their own.
+        chebi_ids.extend(leaf.replace("_", ":", 1) for leaf in stereoisomers)
+        was_resolved = True
+        match_type = "stereoisomers"
+        print(
+            f"Linked SMILES {cleaned_smiles} (no stereochemistry) to its ChEBI "
+            f"stereoisomers: {chebi_ids}",
         )
     elif use_parents:
         print(

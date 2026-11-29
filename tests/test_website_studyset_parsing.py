@@ -258,6 +258,7 @@ def test_entry_summary_counts_rejected_and_unlinked_entries(website_app):
         "analysed": 2,
         "not_analysed": 2,
         "via_predicted_parents": 0,
+        "via_stereoisomers": 0,
     }
 
 

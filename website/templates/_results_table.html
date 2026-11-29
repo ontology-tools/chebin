@@ -47,7 +47,11 @@
 <p>
     {{ es.submitted }} entr{{ 'y' if es.submitted == 1 else 'ies' }} submitted:
     {% set vp = es.get('via_predicted_parents', 0) %}
-    {% set via_parents_note %}{% if vp %} ({{ '' if es.analysed == 1 else vp ~ ' of them ' }}through parent classes predicted by Chebifier, as {{ 'it has' if vp == 1 else 'they have' }} no ChEBI entry of {{ 'its' if vp == 1 else 'their' }} own){% endif %}{% endset %}
+    {% set vs = es.get('via_stereoisomers', 0) %}
+    {% set notes = [] %}
+    {% if vs %}{% set _ = notes.append(('' if es.analysed == 1 else vs ~ ' of them ') ~ 'through their ChEBI stereoisomers, as ' ~ ('its structure has' if vs == 1 else 'their structures have') ~ ' no stereochemistry') %}{% endif %}
+    {% if vp %}{% set _ = notes.append(('' if es.analysed == 1 else vp ~ ' of them ') ~ 'through parent classes predicted by Chebifier, as ' ~ ('it has' if vp == 1 else 'they have') ~ ' no ChEBI entry of ' ~ ('its' if vp == 1 else 'their') ~ ' own') %}{% endif %}
+    {% set via_parents_note %}{% if notes %} ({{ notes | join('; ') }}){% endif %}{% endset %}
     {% if es.not_analysed == 0 %}
     {{ 'it was' if es.submitted == 1 else 'all were' }} linked to ChEBI and analysed{{ via_parents_note }}.
     {% else %}

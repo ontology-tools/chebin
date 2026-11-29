@@ -439,16 +439,39 @@ order: (1) an exact string match against the local table of ChEBI leaf classes,
 (2) a match via the InChIKey computed from the structure, (3) a direct lookup
 through the [Chebifier](https://chebifier.hastingslab.org/) API. If none of
 these resolve, its predicted direct parent classes (also from Chebifier) can
-optionally be used for enrichment calculations instead. The Chebifier API
-accepts SMILES only, so an InChI is sent as the canonical SMILES it was parsed
-into. Where a structure matches several ChEBI entries, only one of them is
-included in the analysis (the lowest ChEBI ID); the alternatives are listed on
-the results page as ambiguous matches. Note that this applies to a structure
-matching several ChEBI terms --- where a structure is instead resolved to its
-predicted parent classes, *all* of those parents are included.
+optionally be used for enrichment calculations instead. With that option, a
+structure without stereochemistry is first tried with the *skeleton match*
+(described below), and only goes to the predicted parents if it has none. The
+Chebifier API accepts SMILES only, so an InChI is sent as the canonical SMILES
+it was parsed into. Where a structure matches several ChEBI entries, only one of
+them is included in the analysis (the lowest ChEBI ID); the alternatives are
+listed on the results page as ambiguous matches. Note that this applies to a
+structure matching several ChEBI terms --- where a structure is instead resolved
+to its predicted parent classes, *all* of those parents are included.
 
 When a parent class is included in the study set, it is replaced by all of its
 leaf descendants.
+
+**Skeleton match (stereoisomers).** A structure written without any
+stereochemistry stands for "one of the stereoisomers of this compound". Its
+InChIKey then has the middle block `UHFFFAOYSA`, so it only matches a ChEBI
+entry that also has no stereochemistry. Example: tetrahydrofolic acid written
+without stereo (`MSTNYGQPCMXVAQ-UHFFFAOYSA-N`), while ChEBI has its (6S)-, (6R)-
+and unspecified forms with stereo. Instead of using Chebifier's predicted
+parents, such a structure is linked to all ChEBI leaves with the same skeleton
+(first InChIKey block) and the same protonation state (last block): its
+stereoisomers. Isotope-labelled leaves (e.g. with `[13C]` or `[2H]` in their
+SMILES) are left out, as they share both blocks but are a different substance.
+It is only used for structures without stereochemistry: a structure whose
+stereochemistry differs from every ChEBI entry can be a different compound (e.g.
+an epimer), so it still goes to the predicted parents. The same rule is used for
+the restricted backgrounds, so a compound is linked in the same way in the study
+set and in the background.
+
+A *leaf* here is every ChEBI entry with a complete structure of its own (a
+SMILES without `*`), even if ChEBI has more specific entries below it. Entries
+without a SMILES are classes: for example D-glucose (CHEBI:4167) has one, but
+glucose (CHEBI:17234) has none, so glucose is a class with 17 leaves below it.
 
 ### Background
 
@@ -485,7 +508,10 @@ present in the source data, (2) an exact SMILES match against the local table of
 ChEBI leaf classes (Wikidata only), (3) an InChIKey lookup against the same
 local table, (4) the Chebifier API, which performs both a direct lookup and
 parent-class classification, keeping all of the direct parent classes it
-returns.
+returns. Where the direct lookup found nothing and the structure has no
+stereochemistry, the skeleton match (see [Study Set](#study-set)) replaced the
+predicted parents. Where an InChIKey or SMILES belongs to several ChEBI leaves,
+the lowest ChEBI ID was used, as for a study set.
 
 Where the steps above left an entity with more than one ChEBI ID --- from any of
 them, not just the Chebifier parents --- only the deepest were kept, to avoid

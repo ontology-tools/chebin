@@ -156,15 +156,22 @@ def recheck_cache(
     Appends a row (later rows win) for each InChIKey whose exact
     InChIKey/SMILES match is new or now points to another entry, or, for
     ``chebifier_parents`` and skeleton rows, whose skeleton match is new or
-    changed. An exact match that is gone is kept (the ID is replaced through
+    changed (e.g. isotope-labelled leaves are no longer included). A skeleton
+    row without a skeleton match any more goes back to its last
+    ``chebifier_parents`` row. An exact match that is gone is kept (the ID is replaced through
     ``chebi_replaced_by_map.json`` when the background is built). No API
     calls. Returns counts per change (``old source -> new source``).
     """
     lotus_dir = Path(lotus_dir)
     cache_path = Path(cache_path or lotus_dir / "structure_to_chebi.tsv")
     t0 = time.perf_counter()
-    last = _last_rows(cache_path)
+    cache = pd.read_csv(cache_path, sep="\t", dtype=str)
+    last = cache.drop_duplicates("inchikey", keep="last")
     rows = last[last["source"].isin(RECHECK_SOURCES)]
+    parents_rows = {
+        row["inchikey"]: row
+        for row in cache[cache["source"] == "chebifier_parents"].to_dict("records")
+    }
 
     structures = pd.read_csv(lotus_dir / "structures.csv", dtype=str)
     structures = structures[structures["inchikey"].isin(set(rows["inchikey"]))]
@@ -183,6 +190,13 @@ def recheck_cache(
                 leaves = skeleton_match(inchikey, skeleton_index)
                 if leaves and frozenset(leaves) != _ids(row["chebi_ids"]):
                     match = {"chebi_ids": "|".join(leaves), "source": SKELETON_SOURCE}
+                elif not leaves and source == SKELETON_SOURCE:
+                    previous = parents_rows.get(inchikey)
+                    if previous is not None:
+                        match = {
+                            "chebi_ids": previous["chebi_ids"],
+                            "source": "chebifier_parents",
+                        }
             unchanged = match is not None and (
                 match["source"] == source
                 and _ids(match["chebi_ids"]) == _ids(row["chebi_ids"])

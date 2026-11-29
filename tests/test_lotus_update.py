@@ -121,6 +121,47 @@ def test_recheck_twice_adds_nothing(toy):
     assert update.recheck_cache(*args) == {}
 
 
+def test_recheck_drops_isotope_labelled_stereoisomers(toy):
+    """A skeleton match made before isotope-labelled leaves were left out."""
+    args = (toy / "lotus", toy / "inchikeys.csv", toy / "smiles.csv")
+    update.recheck_cache(*args)
+    leaves = pd.read_csv(toy / "inchikeys.csv")
+    leaves.loc[len(leaves)] = [
+        f"{IRI}14",
+        "[13CH3][C@H]CC",
+        "structural",
+        "EEEEEEEEEEEEEE-LLLLLLLLSA-N",
+    ]
+    leaves.to_csv(toy / "inchikeys.csv", index=False)
+    with open(toy / "lotus" / "structure_to_chebi.tsv", "a") as handle:
+        handle.write(
+            "EEEEEEEEEEEEEE-UHFFFAOYSA-N\tCCC\tCHEBI_12|CHEBI_13|CHEBI_14\t"
+            "skeleton_stereo_unspecified\t\tbest_model\tt\n",
+        )
+    assert update.recheck_cache(*args) == {
+        "skeleton_stereo_unspecified -> skeleton_stereo_unspecified": 1,
+    }
+    last = _last(toy / "lotus" / "structure_to_chebi.tsv")
+    assert last.loc["EEEEEEEEEEEEEE-UHFFFAOYSA-N", "chebi_ids"] == "CHEBI_12|CHEBI_13"
+
+
+def test_recheck_without_a_skeleton_match_goes_back_to_the_parents(toy):
+    args = (toy / "lotus", toy / "inchikeys.csv", toy / "smiles.csv")
+    update.recheck_cache(*args)
+    leaves = pd.read_csv(toy / "inchikeys.csv")
+    leaves = leaves[~leaves["InChIKey"].str.startswith("EEEE")]
+    leaves.to_csv(toy / "inchikeys.csv", index=False)
+    update.recheck_cache(*args)
+    last = _last(toy / "lotus" / "structure_to_chebi.tsv")
+    assert last.loc[
+        "EEEEEEEEEEEEEE-UHFFFAOYSA-N",
+        ["chebi_ids", "source"],
+    ].tolist() == [
+        "CHEBI_901",
+        "chebifier_parents",
+    ]
+
+
 CACHED = {"C": "CHEBI_900", "CCC": "CHEBI_901", "CCCC": "CHEBI_902"}
 
 

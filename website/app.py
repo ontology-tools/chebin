@@ -344,7 +344,7 @@ def parse_studyset(studyset: str):
 
     use_parents = session.get("smiles_option") == "use_parents"
     # How the last structure resolve_structure handled was linked ("exact",
-    # "predicted_parents" or None), so its entry can record it.
+    # "stereoisomers", "predicted_parents" or None), so its entry can record it.
     last_match_type = [None]
 
     def resolve_structure(entry):
@@ -478,6 +478,11 @@ def summarise_entries(submitted_entries, results):
         # parent classes Chebifier predicted for them.
         "via_predicted_parents": sum(
             1 for item in analysed if item.get("linked_via") == "predicted_parents"
+        ),
+        # Structures without stereochemistry, analysed through their ChEBI
+        # stereoisomers (the skeleton match).
+        "via_stereoisomers": sum(
+            1 for item in analysed if item.get("linked_via") == "stereoisomers"
         ),
     }
 

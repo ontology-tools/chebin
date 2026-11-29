@@ -185,6 +185,9 @@ CHEBI:46816	0.7465
                 If a SMILES is not mapped to any ChEBI entity, its direct parent classes can be predicted (this is done with
                 <a href="https://chebifier.hastingslab.org/" style="color: #0f808d; text-decoration: none;">Chebifier</a>)
                 and used for the enrichment analysis. Alternatively, the unmapped SMILES can be completely excluded, depending on the option you select.
+                With the first option, a SMILES without stereochemistry whose stereoisomers are in ChEBI (for example
+                tetrahydrofolic acid and its (6S)- and (6R)-forms) is linked to those stereoisomers instead of to predicted parents,
+                in the same way as the compounds of the restricted backgrounds.
             </p>
         </div>
 

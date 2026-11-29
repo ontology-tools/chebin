@@ -13,8 +13,14 @@ for stereo-unspecified InChIKeys, and only where the result would otherwise
 come from Chebifier's predicted parents; a structure whose stereochemistry
 differs from ChEBI's is left to Chebifier, because that can be a different
 compound (e.g. an epimer).
+
+Isotope-labelled leaves (SMILES with an isotope mass, e.g. ``[13C]``,
+``[2H]``; about 560 in ChEBI) share the skeleton and protonation blocks of
+the unlabelled compound but are never what a stereo-unspecified structure
+means, so they are left out of the index.
 """
 
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -27,13 +33,31 @@ SKELETON_SOURCE = "skeleton_stereo_unspecified"
 
 SkeletonIndex = dict[tuple[str, str], list[str]]
 
+#: A bracket atom with an isotope mass: ``[13C]``, ``[2H]``, ``[18OH]``.
+_ISOTOPE_ATOM = re.compile(r"\[\d+[A-Za-z]")
+
+
+def is_isotope_labelled(smiles: object) -> bool:
+    """True when the SMILES has an atom with an explicit isotope mass."""
+    return isinstance(smiles, str) and bool(_ISOTOPE_ATOM.search(smiles))
+
 
 def load_skeleton_index(inchikeys_csv: str | Path) -> SkeletonIndex:
-    """(skeleton block, protonation block) -> ChEBI leaf IDs (``CHEBI_123``)."""
-    leaves = pd.read_csv(inchikeys_csv, usecols=["IRI", "InChIKey"], dtype=str)
+    """(skeleton block, protonation block) -> ChEBI leaf IDs (``CHEBI_123``).
+
+    Isotope-labelled leaves are left out (see the module docstring).
+    """
+    leaves = pd.read_csv(
+        inchikeys_csv,
+        usecols=lambda c: c in {"IRI", "InChIKey", "SMILES"},
+        dtype=str,
+    )
+    smiles = leaves["SMILES"] if "SMILES" in leaves else [None] * len(leaves)
     index: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
-    for iri, inchikey in zip(leaves["IRI"], leaves["InChIKey"]):
+    for iri, inchikey, smi in zip(leaves["IRI"], leaves["InChIKey"], smiles):
         if not isinstance(inchikey, str) or not isinstance(iri, str):
+            continue
+        if is_isotope_labelled(smi):
             continue
         parts = inchikey.strip().split("-")
         if len(parts) == 3:
