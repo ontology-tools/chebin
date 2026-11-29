@@ -36,6 +36,29 @@
 </div>
 {%- endmacro %}
 
+{#- Leaves or metabolites: only offered with your own background. -#}
+{% macro count_choice(prefix, current='leaves', has_weights=false) -%}
+<fieldset class="mt-2">
+    <legend class="small fw-semibold mb-1" style="font-size: 0.875rem;">Count
+        <button type="button" class="btn btn-sm ms-1 info-button" aria-label="More information about counting leaves or metabolites" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" data-bs-html="true" title="Leaves or metabolites" data-bs-content="Leaves (the standard): every ChEBI leaf counts once, so an entry linked to a class counts with all its leaves (glucose: 17). Metabolites: every entry counts once, in the study set and in the background, and only under the classes that contain all its leaves (glucose counts under glucose and hexose, not under D-glucose). Only for the test without weights.">
+            🛈
+        </button>
+    </legend>
+    <div class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="count" id="{{ prefix }}count_leaves" value="leaves" {% if current != 'entries' or has_weights %}checked{% endif %}>
+        <label class="form-check-label small" for="{{ prefix }}count_leaves">Leaves</label>
+    </div>
+    <div class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="count" id="{{ prefix }}count_entries" value="entries" {% if current == 'entries' and not has_weights %}checked{% endif %} {% if has_weights %}disabled{% endif %}>
+        <label class="form-check-label small" for="{{ prefix }}count_entries">Metabolites (your entries)</label>
+    </div>
+    <div class="small text-muted">
+        {% if has_weights %}Not with weights: your study set has weights, so leaves are counted.
+        {% else %}Metabolites are only counted without weights; with weights, leaves are counted.{% endif %}
+    </div>
+</fieldset>
+{%- endmacro %}
+
 {#- "Your own background" on the start page: a text box and an upload that
     appear when it is chosen. -#}
 {% macro own_option_start() -%}
@@ -57,6 +80,7 @@
             (the first one that is filled in, per row), or else from its first column.
             Your background is kept for 24 hours.
         </div>
+        {{ count_choice('') }}
         <div class="small text-danger mt-1" data-own-error aria-live="polite"></div>
     </div>
 </div>
@@ -86,13 +110,14 @@
 {%- endmacro %}
 
 {#- On the results page: re-run with the own background in use. -#}
-{% macro own_option_rerun(prefix, background_info) -%}
+{% macro own_option_rerun(prefix, background_info, count='leaves', has_weights=false) -%}
 {% if background_info and background_info.own %}
 <div class="form-check">
     <input class="form-check-input" type="radio" name="background" id="{{ prefix }}background_own"
            value="{{ background_info.value }}" checked>
     <label class="form-check-label" for="{{ prefix }}background_own">Your own background</label>{{ leaf_count(background_info.n_leaves) }}
     <div class="small text-muted ms-1">To use another list, start again from the start page.</div>
+    <div class="ms-1">{{ count_choice(prefix, count, has_weights) }}</div>
 </div>
 {% endif %}
 {%- endmacro %}

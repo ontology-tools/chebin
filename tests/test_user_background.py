@@ -258,3 +258,30 @@ def test_analysis_with_an_own_background(client):
     html = _submit(client, own_background_file=upload).get_data(as_text=True)
     assert "your own background, based on 18 leaves from 2 of your 4 entries" in html
     assert html.split('href="/own_background/')[1].split('"')[0] != download
+
+
+@needs_data
+def test_counting_metabolites_on_the_website(client):
+    html = _submit(
+        client,
+        study_set="CHEBI:17234\nCCO",
+        own_background_text="CHEBI:17234\nCHEBI:16236\nCHEBI:15377\nCHEBI:4167",
+        count="entries",
+    ).get_data(as_text=True)
+    assert "<strong>Counted:</strong> metabolites" in html
+    assert "2 study-set metabolites" in html
+    assert "against 4 background metabolites" in html
+    assert "# Counted: metabolites (2 in the study set, 4 in the background)" in html
+    assert 'id="rerun_count_entries" value="entries" checked' in html
+
+
+@needs_data
+def test_with_weights_leaves_are_counted(client):
+    html = _submit(
+        client,
+        study_set="CHEBI:17234\t0.5\nCHEBI:16236\t0.9",
+        own_background_text="CHEBI:17234\nCHEBI:16236",
+        count="entries",
+    ).get_data(as_text=True)
+    assert "<strong>Counted:</strong> leaves, as your study set has weights" in html
+    assert "# Counted" not in html

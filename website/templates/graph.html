@@ -1238,7 +1238,7 @@
                             </button>
                         </div>
                         {{ lotus_option('rerun_', background_info, lotus_available) }}
-                        {{ own_option_rerun('rerun_', background_info) }}
+                        {{ own_option_rerun('rerun_', background_info, count, has_weights) }}
                         <div class="form-check mt-2">
                             <input class="form-check-input" type="checkbox" name="expand_background" id="expand_background" value="true"
                             {% if expand_background %} checked {% endif %}>

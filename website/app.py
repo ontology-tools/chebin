@@ -495,6 +495,9 @@ def submission():
         # Store user's preference for expanding the human background (checkbox)
         expand_background = bool(request.form.get("expand_background"))
         session["expand_background"] = expand_background
+        # Leaves or metabolites ("entries"); metabolites only with an own
+        # background and without weights (see count_mode).
+        session["count"] = request.form.get("count") or "leaves"
         if background == "own":
             return _submit_own_background()
         # Catch an unavailable background here, before the analysis runs.
@@ -792,6 +795,24 @@ def summarise_entries(submitted_entries, results):
     }
 
 
+def count_mode(background, weights_dict):
+    """What the Fisher test counts: "entries" (metabolites) only when chosen,
+    with an own background and without weights; "leaves" otherwise."""
+    wanted = session.get("count", "leaves")
+    if wanted == "entries" and is_own_background(background) and not weights_dict:
+        return "entries"
+    return "leaves"
+
+
+def count_studyset(count, studyset_list, smiles_diagnostics):
+    """The study set as the analysis takes it: one ID list per entry for "entries"."""
+    if count != "entries":
+        return studyset_list
+    return [
+        item["ids"] for item in smiles_diagnostics["submitted_entries"] if item["ids"]
+    ]
+
+
 def map_p_value_correction_method(method_name):
     if method_name == "bonferroni":
         return True, False
@@ -843,6 +864,9 @@ def run_analysis():
             return _render_background_unavailable(problem)
         session["background"] = background_from_form
 
+    if request.form.get("count") in ("leaves", "entries"):
+        session["count"] = request.form["count"]
+
     # Get expand_background from form (allow changing it during re-run)
     if request.method == "POST" and "expand_background" in request.form:
         session["expand_background"] = bool(request.form.get("expand_background"))
@@ -880,6 +904,7 @@ def run_analysis():
     )
 
     background = session.get("background")
+    count = count_mode(background, weights_dict)
     # Looping pruning is the default when no choice was sent.
     looping_prune_method = request.form.get("looping_prune_method") or "plain_enrich"
 
@@ -952,11 +977,12 @@ def run_analysis():
                     leaves_to_expand_background,
                     parents_to_expand_background,
                 ) = run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
-                    studyset_list,
+                    count_studyset(count, studyset_list, smiles_diagnostics),
                     classification=session.get("classification") or "structural",
                     correction_method=correction_method,
                     narrow_background_leaves_json=narrow_background_json(background),
                     expand_background=session.get("expand_background", True),
+                    count=count,
                 )
 
             graph_json_file = f"website/static/data/graph_{session['session_id']}.json"
@@ -1049,7 +1075,8 @@ def run_analysis():
                 leaves_to_expand_background,
                 parents_to_expand_background,
             ) = run_narrow_background_enrichment_analysis(
-                studyset_list,
+                count_studyset(count, studyset_list, smiles_diagnostics),
+                count=count,
                 bonferroni_correct=bonferroni_correct,
                 benjamini_hochberg_correct=benjamini_hochberg_correct,
                 root_children_prune=root_children_prune,
@@ -1128,6 +1155,8 @@ def _graph_page_context():
         "background_info": background_info(session.get("background", "full")),
         "leaf_counts": quick_option_leaf_counts(),
         "lotus_available": lotus_backgrounds.available(),
+        "count": session.get("count", "leaves"),
+        "has_weights": bool(session.get("weights_dict")),
     }
 
 

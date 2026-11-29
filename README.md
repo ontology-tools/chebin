@@ -226,6 +226,21 @@ Four independent choices combine to give the full name:
   `unknown_id`, `invalid_structure`, `unrecognised`, `lookup_failed`) and its
   leaves.
 
+  With such a background, the unweighted `run_narrow_background_*` functions can
+  count metabolites instead of leaves: pass `count="entries"` (see [Your own
+  background](#your-own-background)). Each element of the study set is then one
+  metabolite, a ChEBI ID or a list of the IDs one structure was linked to (the
+  `_from_smiles` versions group them for you):
+
+  ```python
+  results, graph, leaves, parents = run_narrow_background_enrichment_analysis(
+      ["CHEBI:17234", ["CHEBI:15635", "CHEBI:20506"]],
+      narrow_background_leaves_json="my_background.json",
+      count="entries",
+  )
+  print(results["entry_counting"])  # metabolites in the study set and background
+  ```
+
   `expand_background` (default `True`) controls what happens to study-set
   compounds outside the chosen background: kept and added to the background too
   (so every input still gets tested) if `True`, excluded from the study set
@@ -622,6 +637,27 @@ no leaves (and why), and has a link to download the background: upload that
 rebuilding it. On the website a background is kept for 24 hours. If study-set
 leaves are not in your background, they are added to it when "expand" is ticked
 (the default), and the results page warns about it.
+
+**Counting leaves or metabolites.** With your own background you can choose what
+the Fisher test counts. *Leaves* is the standard, as for every other background:
+an entry linked to a class counts with all its leaves, so glucose (CHEBI:17234,
+17 leaves) weighs 17 times as much as ethanol. *Metabolites* counts every entry
+once, in the study set and in the background:
+
+- A metabolite counts under a class only if **all** its leaves are under that
+  class (and under a role only if all its leaves have it). Glucose counts under
+  glucose, aldohexose and hexose, but not under D-glucose.
+- Two entries with the same leaves are the same metabolite (e.g. `CCO` and
+  `CHEBI:16236`). A study-set metabolite with no background entry with the same
+  leaves is added to the background when "expand" is ticked, with a warning, and
+  left out otherwise.
+- Background entries linked to classes with more than 150 leaves together are
+  included: each is one metabolite, and only counts under the general classes
+  that hold all its leaves.
+- Only classes and roles with at least one study-set metabolite are tested.
+
+Metabolites can only be counted without weights; with weights, leaves are
+counted and the results page says so.
 
 ### Correction Method
 

@@ -46,10 +46,20 @@
 </p>
 {% if bi.own %}
 {% set own = bi.own %}
-{% set n_expanded = leaves_to_expand_background | default([]) | length %}
+{% set ec = results.get('entry_counting') %}
+{% if ec %}
+<p class="mb-3"><strong>Counted:</strong> metabolites. Each of your entries counts once, and only under the classes
+    that contain all its leaves: {{ "{:,}".format(ec.n_study) }} study-set metabolite{{ '' if ec.n_study == 1 else 's' }}
+    against {{ "{:,}".format(ec.n_background) }} background metabolites{% if ec.n_background_over_cap %}
+    (including {{ ec.n_background_over_cap }} linked to broad classes with more than {{ leaf_expansion_limit }} leaves){% endif %}.</p>
+{% elif count == 'entries' and has_weights %}
+<p class="mb-3"><strong>Counted:</strong> leaves, as your study set has weights (metabolites are only counted without weights).</p>
+{% endif %}
+{% set n_expanded = (ec.n_not_in_background if ec else (leaves_to_expand_background | default([]) | length)) %}
+{% set unit = ('metabolite' if n_expanded == 1 else 'metabolites') if ec else ('leaf' if n_expanded == 1 else 'leaves') %}
 {% if n_expanded %}
 <div class="alert alert-warning" role="alert">
-    {{ n_expanded }} study-set lea{{ 'f is' if n_expanded == 1 else 'ves are' }} not in your background.
+    {{ n_expanded }} study-set {{ unit }} {{ 'is' if n_expanded == 1 else 'are' }} not in your background{% if ec %} (no background entry has the same leaves){% endif %}.
     {% if expand_background %}
     {{ 'It was' if n_expanded == 1 else 'They were' }} added to the background for this analysis, as "expand" is ticked.
     {% else %}
@@ -332,6 +342,10 @@ function downloadResultsCsv(e) {
     {% elif background_info.own %}
     {% set own = background_info.own %}
     csv += {{ ('# Background: your own, based on ' ~ background_info.n_leaves ~ ' leaves' ~ ((' from ' ~ own.n_ok ~ ' of ' ~ own.n_entries ~ ' entries') if not own.from_upload else '')) | tojson }} + '\n';
+    {% if results.get('entry_counting') %}
+    {% set ec = results.get('entry_counting') %}
+    csv += {{ ('# Counted: metabolites (' ~ ec.n_study ~ ' in the study set, ' ~ ec.n_background ~ ' in the background)') | tojson }} + '\n';
+    {% endif %}
     {% else %}
     csv += {{ ('# Background: ' ~ background_info.label ~ ((' (' ~ background_info.n_leaves ~ ' leaves)') if background_info.n_leaves else '')) | tojson }} + '\n';
     {% endif %}

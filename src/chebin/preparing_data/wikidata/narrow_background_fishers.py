@@ -28,6 +28,7 @@ from chebin.calculations.fishers_calculations import (
     print_enrichment_results,
     write_enrichment_csv,
 )
+from chebin.calculations.entry_counting import EntryCounting, check_count_mode
 from chebin.calculations.log_utils import describe
 from chebin.calculations.input_report import report_inputs
 from chebin.calculations.pre_fishers_calculations import get_studyset_roles
@@ -469,6 +470,37 @@ def get_enrichment_values_narrow(
     return results
 
 
+def _prepare_study_set(
+    studyset_list,
+    count,
+    narrow_background_leaves_json,
+    class_to_leaf_map,
+    removed_leaves_full_csv,
+    expand_background,
+):
+    """Normalised study set, plus the metabolite count when ``count="entries"``.
+
+    With ``count="entries"`` each element of ``studyset_list`` is one
+    metabolite: a ChEBI ID, or a list of the IDs one structure was linked to.
+    """
+    check_count_mode(count)
+    if count == "leaves":
+        return [normalize_id(cls) for cls in studyset_list], None
+    entries = [
+        [normalize_id(i) for i in (e if isinstance(e, (list, tuple, set)) else [e])]
+        for e in studyset_list
+    ]
+    all_leaves = set(pd.read_csv(removed_leaves_full_csv, usecols=["IRI"])["IRI"])
+    counting = EntryCounting(
+        entries,
+        narrow_background_leaves_json,
+        class_to_leaf_map,
+        all_leaves,
+        expand_background,
+    )
+    return counting.flat_studyset, counting
+
+
 def run_narrow_background_enrichment_analysis(
     studyset_list,
     bonferroni_correct=False,
@@ -485,6 +517,7 @@ def run_narrow_background_enrichment_analysis(
     expand_background=True,
     print_results=False,
     csv_output_path=None,
+    count="leaves",
 ):
     """
     Run enrichment analysis restricted to a narrow (e.g. species-specific) background.
@@ -514,6 +547,10 @@ def run_narrow_background_enrichment_analysis(
             still gets tested. If False, they are excluded from the study set instead.
         print_results: Print a results table to stdout before returning (bool, default False).
         csv_output_path: If given, write the enrichment results to this CSV path (default None).
+        count: "leaves" (default) or "entries" (count metabolites; only with your
+            own background, see chebin.calculations.entry_counting). With
+            "entries", each element of studyset_list is one metabolite: a ChEBI
+            ID, or a list of the IDs one structure was linked to.
 
     Returns:
         tuple: (results_dict, pruned_graph, leaves_to_expand_background, parents_to_expand_background)
@@ -543,7 +580,14 @@ def run_narrow_background_enrichment_analysis(
         json.load(f)
 
     # Normalize study set IDs to full IRIs
-    studyset_list = [normalize_id(cls) for cls in studyset_list]
+    studyset_list, entry_counting = _prepare_study_set(
+        studyset_list,
+        count,
+        narrow_background_leaves_json,
+        class_to_leaf_map,
+        removed_leaves_full_csv,
+        expand_background,
+    )
 
     studyset_leaves, leaves_to_expand_background, parents_to_expand_background = (
         get_studyset_leaves_narrow(
@@ -551,7 +595,8 @@ def run_narrow_background_enrichment_analysis(
             narrow_background_leaves_json,
             removed_leaves_full_csv,
             class_to_leaf_map_file,
-            expand_background,
+            # Counting metabolites decides per metabolite (entry_counting).
+            expand_background or entry_counting is not None,
         )
     )
     # print(f"Study set leaves: {studyset_leaves}")
@@ -621,18 +666,30 @@ def run_narrow_background_enrichment_analysis(
     # graph; every class reachable from the study set is still tested.
     studyset_ancestors = studyset_ancestors_all
 
-    enrichment_results = get_enrichment_values_narrow(
-        narrow_leaves_csv=narrow_background_leaves_json,
-        classification=classification,
-        studyset_leaves=studyset_leaves,
-        studyset_ancestors=studyset_ancestors,
-        class_to_leaf_map=class_to_leaf_map,
-        class_to_all_roles_map=class_to_all_roles_map,
-        roles_to_leaves_map=roles_to_leaves_map,
-        studyset_ancestors_roles=studyset_ancestors_roles,
-        leaves_to_expand_background=leaves_to_expand_background,
-        expand_background=expand_background,
-    )
+    if entry_counting is not None:
+        enrichment_results = entry_counting.enrichment(
+            classification,
+            studyset_ancestors,
+            studyset_ancestors_roles,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+        )
+        # Report the metabolites (as their leaves) that weren't in the background.
+        leaves_to_expand_background = entry_counting.missing_leaves
+        parents_to_expand_background = set()
+    else:
+        enrichment_results = get_enrichment_values_narrow(
+            narrow_leaves_csv=narrow_background_leaves_json,
+            classification=classification,
+            studyset_leaves=studyset_leaves,
+            studyset_ancestors=studyset_ancestors,
+            class_to_leaf_map=class_to_leaf_map,
+            class_to_all_roles_map=class_to_all_roles_map,
+            roles_to_leaves_map=roles_to_leaves_map,
+            studyset_ancestors_roles=studyset_ancestors_roles,
+            leaves_to_expand_background=leaves_to_expand_background,
+            expand_background=expand_background,
+        )
 
     # print("Enrichment results:")
     # print_enrichment_results(enrichment_results)
@@ -708,6 +765,8 @@ def run_narrow_background_enrichment_analysis(
             removed_leaves_full_csv,
         ),
     )
+    if entry_counting is not None:
+        results["entry_counting"] = entry_counting.summary()
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
@@ -746,6 +805,7 @@ def run_narrow_background_enrichment_analysis_from_smiles(
     ) = smiles_list_to_studyset(
         smiles_list,
         use_parents=use_parents,
+        group=kwargs.get("count") == "entries",
     )
     (
         results,
@@ -777,6 +837,7 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
     expand_background=True,
     print_results=False,
     csv_output_path=None,
+    count="leaves",
 ):
     """
     Run enrichment analysis with a narrow background and the Plain Enrichment Pruning Strategy.
@@ -801,6 +862,10 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
             still gets tested. If False, they are excluded from the study set instead.
         print_results: Print a results table to stdout before returning (bool, default False).
         csv_output_path: If given, write the enrichment results to this CSV path (default None).
+        count: "leaves" (default) or "entries" (count metabolites; only with your
+            own background, see chebin.calculations.entry_counting). With
+            "entries", each element of studyset_list is one metabolite: a ChEBI
+            ID, or a list of the IDs one structure was linked to.
 
     Returns:
         tuple: (results_dict, graph, leaves_to_expand_background, parents_to_expand_background)
@@ -826,7 +891,14 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
     # rather than the loaded map.
     class_to_leaf_map_file = data_path(CLASS_TO_LEAF_MAP)
 
-    studyset_list = [normalize_id(cls) for cls in studyset_list]
+    studyset_list, entry_counting = _prepare_study_set(
+        studyset_list,
+        count,
+        narrow_background_leaves_json,
+        class_to_leaf_map,
+        removed_leaves_full_csv,
+        expand_background,
+    )
 
     # Narrow background: resolve leaves and track any that fall outside the human background
     studyset_leaves, leaves_to_expand_background, parents_to_expand_background = (
@@ -835,7 +907,8 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
             narrow_background_leaves_json,
             removed_leaves_full_csv,
             class_to_leaf_map_file,
-            expand_background,
+            # Counting metabolites decides per metabolite (entry_counting).
+            expand_background or entry_counting is not None,
         )
     )
     print(f"Study set leaves: {describe(studyset_leaves)}")
@@ -861,18 +934,30 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
     # Enrichment is calculated up front (before graph construction),
     # using the fixed leaves_to_expand_background from leaf resolution above.
     # This set does not change across loop iterations.
-    enrichment_results = get_enrichment_values_narrow(
-        narrow_leaves_csv=narrow_background_leaves_json,
-        classification=classification,
-        studyset_leaves=studyset_leaves,
-        studyset_ancestors=studyset_ancestors,
-        class_to_leaf_map=class_to_leaf_map,
-        class_to_all_roles_map=class_to_all_roles_map,
-        roles_to_leaves_map=roles_to_leaves_map,
-        studyset_ancestors_roles=studyset_ancestors_roles,
-        leaves_to_expand_background=leaves_to_expand_background,
-        expand_background=expand_background,
-    )
+    if entry_counting is not None:
+        enrichment_results = entry_counting.enrichment(
+            classification,
+            studyset_ancestors,
+            studyset_ancestors_roles,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+        )
+        # Report the metabolites (as their leaves) that weren't in the background.
+        leaves_to_expand_background = entry_counting.missing_leaves
+        parents_to_expand_background = set()
+    else:
+        enrichment_results = get_enrichment_values_narrow(
+            narrow_leaves_csv=narrow_background_leaves_json,
+            classification=classification,
+            studyset_leaves=studyset_leaves,
+            studyset_ancestors=studyset_ancestors,
+            class_to_leaf_map=class_to_leaf_map,
+            class_to_all_roles_map=class_to_all_roles_map,
+            roles_to_leaves_map=roles_to_leaves_map,
+            studyset_ancestors_roles=studyset_ancestors_roles,
+            leaves_to_expand_background=leaves_to_expand_background,
+            expand_background=expand_background,
+        )
 
     # print("Enrichment results:")
     # print_enrichment_results(enrichment_results)
@@ -976,6 +1061,8 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
             removed_leaves_full_csv,
         ),
     )
+    if entry_counting is not None:
+        results["entry_counting"] = entry_counting.summary()
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
@@ -1016,6 +1103,7 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy_from
     ) = smiles_list_to_studyset(
         smiles_list,
         use_parents=use_parents,
+        group=kwargs.get("count") == "entries",
     )
     (
         results,

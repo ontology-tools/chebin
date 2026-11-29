@@ -527,7 +527,7 @@ def _record_ambiguous(ambiguous_matches, smiles, ambiguous_match):
     )
 
 
-def smiles_list_to_studyset(smiles_list, use_parents=False):
+def smiles_list_to_studyset(smiles_list, use_parents=False, group=False):
     """Resolve a list of SMILES strings (ChEBI IDs allowed too) to a ChEBI-ID study set.
 
     Entries that are already ChEBI IDs (``CHEBI:12345``/``CHEBI_12345`` or a full
@@ -542,6 +542,9 @@ def smiles_list_to_studyset(smiles_list, use_parents=False):
     invalid_structures lists the inputs RDKit could not read as a molecule at all,
     as a subset of unresolved_smiles rather than instead of it, so a caller that
     only reads unresolved_smiles still sees every input that failed.
+
+    group: return one list of ChEBI IDs per resolved input instead of one flat
+    list (for counting metabolites, see chebin.calculations.entry_counting).
     """
     studyset_list = []
     unresolved_smiles = []
@@ -550,7 +553,7 @@ def smiles_list_to_studyset(smiles_list, use_parents=False):
 
     for entry in smiles_list:
         if not is_smiles(entry):
-            studyset_list.append(entry)
+            studyset_list.append([entry] if group else entry)
             continue
         chebi_ids, was_resolved, ambiguous_match, failure_reason, _ = (
             convert_smiles_to_chebi(entry, use_parents=use_parents)
@@ -560,7 +563,11 @@ def smiles_list_to_studyset(smiles_list, use_parents=False):
             if failure_reason == "invalid_structure":
                 invalid_structures.append(entry)
         _record_ambiguous(ambiguous_matches, entry, ambiguous_match)
-        studyset_list.extend(chebi_ids)
+        if group:
+            if chebi_ids:
+                studyset_list.append(list(chebi_ids))
+        else:
+            studyset_list.extend(chebi_ids)
 
     return studyset_list, unresolved_smiles, ambiguous_matches, invalid_structures
 
