@@ -259,11 +259,15 @@ def cleanup_old_data_folders(old_data_folder="data", max_folders=3):
         shutil.rmtree(folder)
 
 
-def create_all_files_with_backup(data_folder="data", lotus_all=True):
+def create_all_files_with_backup(
+    data_folder="data",
+    lotus_all=True,
+    lotus_mapping=False,
+):
     """
     Create all derived data files for the project, with a backup of the old data folder. Observe that this function can take up to an hour to run.
 
-    lotus_all: also update the any-organism LOTUS data (see create_all_files).
+    lotus_all, lotus_mapping: the any-organism LOTUS data (see create_all_files).
     """
     data_folder_new = f"{data_folder}_new"
 
@@ -302,7 +306,11 @@ def create_all_files_with_backup(data_folder="data", lotus_all=True):
         copied = carry_over(f"{data_folder}/lotus", f"{data_folder_new}/lotus")
         print(f"Carried over to '{data_folder_new}/lotus': {copied or 'nothing'}")
 
-    create_all_files(data_folder=data_folder_new, lotus_all=lotus_all)
+    create_all_files(
+        data_folder=data_folder_new,
+        lotus_all=lotus_all,
+        lotus_mapping=lotus_mapping,
+    )
 
     ### Finalize folder structure: rename old data and move data_new to data
     print("Finalizing folder structure...")
@@ -316,7 +324,7 @@ def create_all_files_with_backup(data_folder="data", lotus_all=True):
     cleanup_old_data_folders(old_data_folder=data_folder, max_folders=3)
 
 
-def create_all_files(data_folder="data", lotus_all=True):
+def create_all_files(data_folder="data", lotus_all=True, lotus_mapping=False):
     """
     Create all derived data files for the project. Observe that this function can take up to an hour to run.
     Args:
@@ -324,9 +332,14 @@ def create_all_files(data_folder="data", lotus_all=True):
         lotus_all (bool): Also run the monthly update of the any-organism LOTUS
             data in ``<data_folder>/lotus`` (``lotus/update.py``): new download,
             recheck against the new ChEBI, Chebifier model check, new
-            structures, taxon index. Without a mapping cache yet, all of LOTUS
-            is mapped (once, about 2-3 hours). A failure here is reported but
-            does not stop the rest of the data from being used.
+            structures, taxon index. A failure here is reported but does not
+            stop the rest of the data from being used.
+        lotus_mapping (bool): Without a LOTUS mapping cache yet
+            (``<data_folder>/lotus/structure_to_chebi.tsv``), map all of LOTUS
+            now: about 2-3 hours of ChEBI Lookup and Chebifier requests, done
+            once. Off by default: the LOTUS step is then skipped with a
+            message, and the "any organism" backgrounds are not available.
+            Has no effect once the cache exists (the monthly update runs).
     """
 
     # ChEBI's SMILES routinely trip RDKit's "Omitted undefined stereo", "Can't
@@ -743,7 +756,14 @@ def create_all_files(data_folder="data", lotus_all=True):
         output_json=f"{data_folder}/recon3d_leaves.json",
     )
 
-    if lotus_all:
+    lotus_cache = f"{data_folder}/lotus/structure_to_chebi.tsv"
+    if lotus_all and not lotus_mapping and not os.path.exists(lotus_cache):
+        print(
+            f"Skipping the any-organism LOTUS data: no mapping cache at "
+            f"{lotus_cache}. Mapping all of LOTUS takes about 2-3 hours; run "
+            f"with lotus_mapping=True (command line: --lotus-mapping) to do it.",
+        )
+    elif lotus_all:
         from chebin.preparing_data.lotus.update import update_lotus
 
         print("Updating the any-organism LOTUS data...")
@@ -789,5 +809,16 @@ if __name__ == "__main__":
         action="store_true",
         help="Don't update the any-organism LOTUS data (data/lotus)",
     )
+    parser.add_argument(
+        "--lotus-mapping",
+        action="store_true",
+        help=(
+            "Map all of LOTUS if there is no mapping cache yet (about 2-3 "
+            "hours, once); without it the LOTUS step is then skipped"
+        ),
+    )
     args = parser.parse_args()
-    create_all_files_with_backup(lotus_all=not args.skip_lotus_all)
+    create_all_files_with_backup(
+        lotus_all=not args.skip_lotus_all,
+        lotus_mapping=args.lotus_mapping,
+    )

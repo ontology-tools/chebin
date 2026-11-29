@@ -97,6 +97,19 @@ create_all_files_with_backup(data_folder="data")
 This renames the current `data/` to `data_last_used_YYYY.MM.DD` before building
 the replacement, and keeps only the 3 most recent backups.
 
+The "any organism" LOTUS backgrounds (`"lotus:Q…"`, below) need every LOTUS
+structure mapped to ChEBI once, which takes about 2--3 hours of ChEBI Lookup and
+Chebifier requests. That first mapping only runs when you ask for it:
+
+```python
+create_all_files(data_folder="data", lotus_mapping=True)
+```
+
+Without `lotus_mapping=True`, the LOTUS step is skipped with a message and the
+other backgrounds are built as usual. Once the mapping exists
+(`data/lotus/structure_to_chebi.tsv`), every later run updates it in a few
+minutes, with or without the option (`lotus_all=False` skips that update too).
+
 Note that chebin looks for the data folder at
 `<current working directory>/data`, so run your analyses from the folder you
 generated it in. If that isn't possible, point chebin at it with
@@ -154,8 +167,9 @@ Four independent choices combine to give the full name:
 
   A LOTUS taxon covers the natural products LOTUS reports for it and all taxa
   below it; it can be chosen when its background has at least 100 leaves. It
-  needs the LOTUS files in `data/lotus/`, which `create_all_files()` builds (the
-  first time, mapping all of LOTUS takes 2--3 hours of Chebifier calls; see
+  needs the LOTUS files in `data/lotus/`, which
+  `create_all_files(lotus_mapping=True)` builds the first time (2--3 hours, see
+  [Step 1](#step-1-generate-the-data-files-required-first) and
   [DATA_WORKFLOW.md](DATA_WORKFLOW.md)). The background is built on first use
   and saved in `data/lotus/backgrounds/`.
 
