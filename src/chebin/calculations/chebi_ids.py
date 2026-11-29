@@ -96,3 +96,23 @@ def collapse_chebi_prefixes(text: str) -> str:
     middle of one would not survive being rewritten.
     """
     return _CHEBI_INLINE_RE.sub(lambda match: f"CHEBI:{int(match.group(1))}", text)
+
+
+def lowest_chebi_id_map(keys, chebi_ids) -> dict:
+    """Map each key (an InChIKey or SMILES) to the lowest ChEBI ID asserting it.
+
+    Several ChEBI entries can share one InChIKey or SMILES (e.g. an amino acid
+    and its zwitterion). Taking the lowest ID is deterministic, unlike taking
+    whichever row comes last in a ChEBI file, whose order changes between
+    releases; it is the same tie-break as the website's study-set lookup and
+    the ChEBI Lookup results. Values keep the form they are given in.
+    """
+    best: dict = {}
+    for key, chebi_id in zip(keys, chebi_ids):
+        if not isinstance(key, str) or not isinstance(chebi_id, str):
+            continue
+        number = parse_chebi_number(chebi_id)
+        rank = int(number) if number is not None else float("inf")
+        if key not in best or rank < best[key][0]:
+            best[key] = (rank, chebi_id)
+    return {key: chebi_id for key, (_, chebi_id) in best.items()}

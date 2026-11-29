@@ -445,6 +445,26 @@ Output in `data/lotus/`:
 - `structure_to_chebi_manifest.json`: per run, start and end time, duration
   (local match and API separately), settings and counts per source
 
+Where several ChEBI leaves share an InChIKey or SMILES (e.g. an amino acid and
+its zwitterion), the lowest ChEBI ID is used, here and in the per-organism LOTUS
+path, as on the website. Taking the last row of the ChEBI file instead made the
+choice depend on the file order, which changes between releases.
+
+### Expand every compound to leaves
+
+```bash
+python -m chebin.preparing_data.lotus.compound_table
+```
+
+Expands each LOTUS compound's cached ChEBI IDs to leaves once, with the same
+rules as `gather_narrow_leaves`: deepest IDs only, leaves kept, other classes
+expanded to their leaves, unless a compound's classes together have more than
+150 leaf descendants (then the compound adds no leaves). Obsolete ChEBI IDs are
+first replaced through `chebi_replaced_by_map.json`. Output:
+`data/lotus/compound_leaves.tsv` (one row per compound: name, InChIKeys, source,
+status, ChEBI IDs, leaves) and `compound_leaves_manifest.json`. About 30
+seconds. Rebuild it when the ChEBI files or the cache change.
+
 ### Build a background for one taxon
 
 ```bash
@@ -454,14 +474,12 @@ python -m chebin.preparing_data.lotus.build_background --taxon Penicillium
 
 `--taxon` is a Wikidata QID or an exact scientific or English common name (an
 ambiguous name lists the candidates). The taxon and all its sub-taxa (parent
-taxon links; synonyms are not followed) give the compounds, the cache gives
-their ChEBI IDs, and the IDs are expanded to leaves with the same rules as
-`gather_narrow_leaves`: deepest IDs only, leaves kept, other classes expanded to
-their leaves, unless a compound's classes together have more than 150 leaf
-descendants (then the compound adds no leaves). Obsolete ChEBI IDs are first
-replaced through `chebi_replaced_by_map.json`. No network calls.
+taxon links; synonyms are not followed) give the compounds, and the background
+is the union of their leaves in the compound table. No ChEBI files and no
+network calls: a species takes a few hundredths of a second, Biota (all of
+LOTUS) about 4 seconds.
 
-Output: `data/lotus/backgrounds/<name>_leaves.json` with
+Output: `data/lotus/backgrounds/<QID>_leaves.json` with
 
 - `narrow_leaves`: the leaf list every enrichment function reads, so the file
   can be passed as `narrow_background_leaves_json`
@@ -480,8 +498,8 @@ python -m chebin.preparing_data.lotus.taxon_index
 For every LOTUS taxon whose background has at least 100 leaves (`--min-leaves`),
 `data/lotus/taxon_index.csv` gives what `build_background` would actually
 produce after the 150-leaf cap: `n_compounds`, `n_compounds_with_leaves` and
-`n_leaves`, plus names, rank and kingdom. Takes about a minute;
-`jobs/run_lotus_all.sh` runs it after the mapping.
+`n_leaves`, plus names, rank and kingdom. Reads the compound table; takes about
+15 seconds. `jobs/run_lotus_all.sh` runs both after the mapping.
 
 ### Monthly update
 
@@ -491,17 +509,18 @@ The full mapping above is done once (about 2h20). After that, the monthly
 
 1. Download all of LOTUS again, into a temporary folder; the previous snapshot
    is kept if any query fails.
-2. Recheck the cached structures not matched exactly (`chebifier_parents`,
-   skeleton matches, `unresolved`) against the new ChEBI leaves: exact
-   InChIKey/SMILES match, then the skeleton match. No API calls.
+2. Recheck the cached structures against the new ChEBI leaves: exact
+   InChIKey/SMILES match, then the skeleton match. No API calls. It catches
+   compounds ChEBI added since they were mapped, and exact matches that now
+   point to another entry (shared InChIKeys: the lowest ID wins).
 3. Chebifier model check: a fixed sample of 200 `chebifier_parents` structures
    is sent to Chebifier again (about 10 s). If more than 5% get other parents,
    the model behind `best_model` has probably changed and the log warns that a
    full remap is due. The result is in `data/lotus/model_check.json`. Chebifier
    is deterministic: on the cache as built, 200 of 200 came back the same.
 4. Map the new InChIKeys only.
-5. Rebuild `taxon_index.csv` (leaf counts depend on ChEBI) and delete the
-   backgrounds built on demand in `data/lotus/backgrounds/`.
+5. Rebuild `compound_leaves.tsv` and `taxon_index.csv` (leaves depend on ChEBI)
+   and delete the backgrounds built on demand in `data/lotus/backgrounds/`.
 
 `create_all_files_with_backup` builds a new data folder and moves the old one
 aside, so it first copies the cache and the last LOTUS snapshot into the new

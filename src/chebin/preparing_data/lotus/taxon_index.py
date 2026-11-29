@@ -1,8 +1,8 @@
 """Precompute the real background size of every LOTUS taxon, for the search box.
 
 For every LOTUS taxon, this counts what ``build_background`` would actually
-produce after the 150-leaf cap, and keeps the taxa with at least
-``--min-leaves`` leaves (default 100):
+produce after the 150-leaf cap (from the compound table, ``compound_table.py``),
+and keeps the taxa with at least ``--min-leaves`` leaves (default 100):
 
 - ``n_compounds``: compounds in the taxon and its sub-taxa
 - ``n_compounds_with_leaves``: of those, compounds that keep at least one leaf
@@ -12,8 +12,8 @@ plus ``kingdom`` (nearest ancestor of rank kingdom, else superkingdom or
 domain) so taxa that share a name can be told apart.
 
 Output: ``<lotus-dir>/taxon_index.csv``, one row per listed taxon, sorted by
-``n_leaves``. Every compound is expanded once, then the counts are joins, so
-this takes about a minute for all of LOTUS.
+``n_leaves``. The counts are joins on the compound table, so this takes about
+a minute for all of LOTUS.
 
 Usage::
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from chebin.preparing_data.lotus.build_background import LeafExpander
+from chebin.preparing_data.lotus.compound_table import TABLE_FILE
 
 KINGDOM_RANKS = ("kingdom", "superkingdom", "domain")
 
@@ -52,7 +52,6 @@ def ancestor_pairs(parents: pd.DataFrame, taxa: list[int]) -> pd.DataFrame:
 
 def build_taxon_index(
     lotus_dir: str | Path = "data/lotus",
-    data_dir: str | Path = "data",
     min_leaves: int = 100,
 ) -> pd.DataFrame:
     t0 = time.perf_counter()
@@ -60,27 +59,22 @@ def build_taxon_index(
     taxonomy = pd.read_csv(lotus_dir / "taxonomy.csv")
     parents = pd.read_csv(lotus_dir / "taxon_parents.csv")
     occurrences = pd.read_csv(lotus_dir / "occurrences.csv")
-    structures = pd.read_csv(
-        lotus_dir / "structures.csv",
-        usecols=["compound", "inchikey"],
-    )
-    cache = pd.read_csv(lotus_dir / "structure_to_chebi.tsv", sep="\t", dtype=str)
-    cache = cache.drop_duplicates("inchikey", keep="last").set_index("inchikey")
+    table = pd.read_csv(
+        lotus_dir / TABLE_FILE,
+        sep="\t",
+        usecols=["compound", "leaves"],
+        dtype={"compound": "int64", "leaves": str},
+    ).dropna()
 
-    # --- every compound expanded once: (compound, leaf index) pairs
-    expander = LeafExpander(data_dir)
+    # --- (compound, leaf index) pairs from the compound table
     leaf_index: dict[str, int] = {}
-    pairs: list[tuple[object, int]] = []
-    structures = structures.drop_duplicates()
-    structures["chebi_ids"] = structures["inchikey"].map(cache["chebi_ids"])
-    for compound, values in structures.groupby("compound")["chebi_ids"]:
-        result = expander.expand(values.dropna())
-        for leaf in result.get("leaves", []):
+    pairs: list[tuple[int, int]] = []
+    for compound, leaves in zip(table["compound"], table["leaves"]):
+        for leaf in leaves.split("|"):
             pairs.append((compound, leaf_index.setdefault(leaf, len(leaf_index))))
     compound_leaves = pd.DataFrame(pairs, columns=["compound", "leaf"]).astype("int64")
     print(
-        f"Expanded {structures['compound'].nunique()} compounds "
-        f"({compound_leaves['compound'].nunique()} with leaves) "
+        f"Read {compound_leaves['compound'].nunique()} compounds with leaves "
         f"in {time.perf_counter() - t0:.0f} s",
         flush=True,
     )
@@ -144,7 +138,6 @@ def build_taxon_index(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--lotus-dir", default="data/lotus")
-    parser.add_argument("--data-dir", default="data", help="ChEBI data folder")
     parser.add_argument(
         "--min-leaves",
         type=int,
@@ -152,7 +145,7 @@ def main() -> None:
         help="Only index taxa whose background has at least this many leaves",
     )
     args = parser.parse_args()
-    build_taxon_index(args.lotus_dir, args.data_dir, args.min_leaves)
+    build_taxon_index(args.lotus_dir, args.min_leaves)
 
 
 if __name__ == "__main__":

@@ -1,9 +1,13 @@
-"""Build a restricted background for any LOTUS taxon from the local cache.
+"""Build a restricted background for any LOTUS taxon.
 
-Uses the files from ``download_all.py`` and ``map_structures.py``; makes no
-network calls. For the chosen taxon and all its sub-taxa (parent taxon links,
-no synonyms) it collects the compounds, looks up their ChEBI IDs in the cache,
-and expands them to ChEBI leaves with the same rules as ``gather_narrow_leaves``
+For the chosen taxon and all its sub-taxa (parent taxon links, no synonyms)
+it collects the compounds and takes the union of their leaves from the
+compound table (``compound_table.py``); no ChEBI files and no network calls
+are needed, so it takes well under a second (``LotusData`` keeps the files
+loaded for repeated builds, as on the website).
+
+The compound table is made here, by ``LeafExpander``: each compound's cached
+ChEBI IDs are expanded with the same rules as ``gather_narrow_leaves``
 (``wikidata/narrow_background_fishers.py``):
 
 - several ChEBI IDs -> keep only the deepest (``filter_chebifier_parents``)
@@ -15,14 +19,15 @@ and expands them to ChEBI leaves with the same rules as ``gather_narrow_leaves``
 ChEBI IDs that are obsolete in our ChEBI release are first replaced through
 ``chebi_replaced_by_map.json`` (ChEBI Lookup can run on an older release).
 
-The output JSON keeps the ``narrow_leaves`` list every enrichment function
-reads, so it can be passed as ``narrow_background_leaves_json``. It also has
-``entries``: one per compound (Wikidata QID) with its ChEBI IDs, how they were
-found, a status and its own leaves, so each compound's leaf count is known.
+The output JSON (``<lotus-dir>/backgrounds/<QID>_leaves.json``) keeps the
+``narrow_leaves`` list every enrichment function reads, so it can be passed
+as ``narrow_background_leaves_json``. It also has ``entries``: one per
+compound (Wikidata QID) with its ChEBI IDs, how they were found, a status and
+its own leaves, so each compound's leaf count is known.
 
 Statuses: ``ok`` (has leaves), ``over_cap`` (classes together above the cap),
 ``unresolved`` (no ChEBI ID found), ``unknown_id`` (ID not in our ChEBI data),
-``not_mapped`` (InChIKey not in the cache yet).
+``not_mapped`` (not in the compound table yet).
 
 Usage::
 
@@ -43,11 +48,10 @@ from pathlib import Path
 import pandas as pd
 
 from chebin.calculations.predicted_parents import (
-    LEAF_EXPANSION_LIMIT,
     exceeds_leaf_limit,
     filter_chebifier_parents,
 )
-from chebin.preparing_data.lotus.subset import occurrences_for_taxon, parse_qid
+from chebin.preparing_data.lotus.subset import parse_qid
 
 IRI_PREFIX = "http://purl.obolibrary.org/obo/"
 
@@ -94,10 +98,6 @@ def _ids(value: object) -> list[str]:
     if not isinstance(value, str):
         return []
     return [part.strip() for part in re.split(r"[|;]", value) if part.strip()]
-
-
-def _slug(text: str) -> str:
-    return re.sub(r"[^0-9a-z]+", "_", text.casefold()).strip("_")
 
 
 class LeafExpander:
@@ -175,116 +175,157 @@ class LeafExpander:
         return result
 
 
+class LotusData:
+    """The LOTUS files needed to build the background of any taxon, loaded once.
+
+    Reads the download (taxonomy, parent links, occurrences) and the compound
+    table (``compound_table.py``), so building a background needs no ChEBI
+    files and takes well under a second. The website keeps one instance.
+    """
+
+    def __init__(self, lotus_dir: str | Path = "data/lotus") -> None:
+        from chebin.preparing_data.lotus.compound_table import (
+            MANIFEST_FILE,
+            TABLE_FILE,
+        )
+
+        self.lotus_dir = Path(lotus_dir)
+        self.taxonomy = pd.read_csv(self.lotus_dir / "taxonomy.csv")
+        parents = pd.read_csv(self.lotus_dir / "taxon_parents.csv")
+        self.children: dict[int, list[int]] = {}
+        for child, parent in zip(parents["taxon"], parents["parent"]):
+            self.children.setdefault(int(parent), []).append(int(child))
+        occurrences = pd.read_csv(
+            self.lotus_dir / "occurrences.csv",
+            usecols=["compound", "taxon"],
+        ).drop_duplicates()
+        self.compounds_by_taxon: dict[int, list[int]] = {}
+        for compound, taxon in zip(occurrences["compound"], occurrences["taxon"]):
+            self.compounds_by_taxon.setdefault(int(taxon), []).append(int(compound))
+        self.table = pd.read_csv(
+            self.lotus_dir / TABLE_FILE,
+            sep="\t",
+            dtype=str,
+            keep_default_na=False,
+        )
+        self.table["compound"] = self.table["compound"].astype(int)
+        self.table = self.table.set_index("compound")
+        self.manifest = json.loads((self.lotus_dir / MANIFEST_FILE).read_text())
+        manifest_path = self.lotus_dir / "manifest.json"
+        self.lotus_manifest = (
+            json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+        )
+
+    def compounds(self, taxon: int) -> list[int]:
+        """Compounds found in ``taxon`` or any taxon below it (P171*)."""
+        seen, stack, compounds = {taxon}, [taxon], set()
+        while stack:
+            current = stack.pop()
+            compounds.update(self.compounds_by_taxon.get(current, []))
+            for child in self.children.get(current, []):
+                if child not in seen:
+                    seen.add(child)
+                    stack.append(child)
+        return sorted(compounds)
+
+    def background(self, taxon: str) -> dict:
+        """The background payload for ``taxon`` (QID or exact name)."""
+        t0 = time.perf_counter()
+        row = resolve_taxon(self.taxonomy, taxon)
+        label = str(row.scientific_name).split("|")[0]
+        compounds = self.compounds(int(row.taxon))
+        rows = self.table.reindex(compounds)
+
+        entries: dict[str, dict] = {}
+        narrow_leaves: set[str] = set()
+        for compound, entry in zip(compounds, rows.to_dict("records")):
+            status = entry.get("status")
+            if not isinstance(status, str) or status == "not_mapped":
+                entries[f"Q{compound}"] = {
+                    "name": entry.get("name") if isinstance(status, str) else None,
+                    "status": "not_mapped",
+                }
+                continue
+            leaves = [IRI_PREFIX + leaf for leaf in _ids(entry["leaves"])]
+            narrow_leaves.update(leaves)
+            entries[f"Q{compound}"] = {
+                "name": entry["name"] or None,
+                "inchikeys": _ids(entry["inchikeys"]),
+                "source": entry["source"],
+                "status": status,
+                "chebi_ids": _ids(entry["chebi_ids"]),
+                "n_leaves": len(leaves),
+                **({"leaves": leaves} if leaves else {}),
+            }
+
+        statuses = Counter(entry["status"] for entry in entries.values())
+        return {
+            "taxon_label": label,
+            "taxon": f"Q{row.taxon}",
+            "rank": row["rank"] if isinstance(row["rank"], str) else None,
+            "common_name": (
+                row["common_name"] if isinstance(row["common_name"], str) else None
+            ),
+            "lotus_downloaded_at": self.lotus_manifest.get("downloaded_at"),
+            "compound_table_built_at": self.manifest.get("built_at"),
+            "chebifier_model": self.manifest.get("chebifier_model"),
+            "leaf_expansion_limit": self.manifest.get("leaf_expansion_limit"),
+            "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "seconds": round(time.perf_counter() - t0, 2),
+            "counts": {
+                "compounds": len(entries),
+                **{
+                    status: statuses.get(status, 0)
+                    for status in (
+                        "ok",
+                        "over_cap",
+                        "unresolved",
+                        "unknown_id",
+                        "not_mapped",
+                    )
+                },
+                "leaves": len(narrow_leaves),
+            },
+            "narrow_leaves": sorted(narrow_leaves),
+            "entries": entries,
+        }
+
+
+def background_path(lotus_dir: str | Path, qid: str) -> Path:
+    """Where the background of a taxon is saved: ``backgrounds/<QID>_leaves.json``."""
+    return Path(lotus_dir) / "backgrounds" / f"Q{parse_qid(qid)}_leaves.json"
+
+
 def build_background(
     taxon: str,
     lotus_dir: str | Path = "data/lotus",
-    data_dir: str | Path = "data",
     out_path: str | Path | None = None,
-    cache_path: str | Path | None = None,
+    data: LotusData | None = None,
 ) -> dict:
-    """Build and save the background JSON for ``taxon``; return its payload."""
-    t0 = time.perf_counter()
-    lotus_dir, data_dir = Path(lotus_dir), Path(data_dir)
-    cache_path = Path(cache_path or lotus_dir / "structure_to_chebi.tsv")
+    """Build and save the background JSON for ``taxon``; return its payload.
 
-    # --- taxon -> compounds -> InChIKeys
-    taxonomy = pd.read_csv(lotus_dir / "taxonomy.csv")
-    row = resolve_taxon(taxonomy, taxon)
-    qid = f"Q{row.taxon}"
-    label = str(row.scientific_name).split("|")[0]
-    compounds = occurrences_for_taxon(lotus_dir, qid)["compound"].unique()
-
-    structures = pd.read_csv(lotus_dir / "structures.csv", dtype={"compound": int})
-    structures = structures[structures["compound"].isin(compounds)]
-    inchikeys = structures.groupby("compound")["inchikey"].agg(
-        lambda s: sorted(set(s)),
-    )
-    names = structures.groupby("compound")["label"].first()
-
-    # --- cached ChEBI IDs per InChIKey (last row wins: retries are appended)
-    cache = pd.read_csv(cache_path, sep="\t", dtype=str)
-    cache = cache.drop_duplicates("inchikey", keep="last").set_index("inchikey")
-    manifest_path = lotus_dir / "manifest.json"
-    lotus_manifest = (
-        json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
-    )
-
-    expander = LeafExpander(data_dir)
-    entries: dict[str, dict] = {}
-    narrow_leaves: set[str] = set()
-
-    for compound in sorted(compounds):
-        keys = inchikeys.get(compound, [])
-        entry: dict = {"name": names.get(compound), "inchikeys": keys}
-        rows = cache.reindex(keys)
-        mapped = rows["source"].notna()
-        if not mapped.any():
-            entries[f"Q{compound}"] = {**entry, "status": "not_mapped"}
-            continue
-        entry["source"] = "|".join(sorted(set(rows.loc[mapped, "source"])))
-        entry.update(expander.expand(rows.loc[mapped, "chebi_ids"]))
-        narrow_leaves.update(entry.get("leaves", []))
-        entries[f"Q{compound}"] = entry
-
-    statuses = Counter(entry["status"] for entry in entries.values())
-    seconds = round(time.perf_counter() - t0, 1)
-    payload = {
-        "taxon_label": label,
-        "taxon": qid,
-        "rank": row["rank"] if isinstance(row["rank"], str) else None,
-        "common_name": (
-            row["common_name"] if isinstance(row["common_name"], str) else None
-        ),
-        "lotus_downloaded_at": lotus_manifest.get("downloaded_at"),
-        "mapping_cache": str(cache_path),
-        "chebifier_model": (
-            "|".join(sorted(set(cache["chebifier_model"].dropna())))
-            if "chebifier_model" in cache
-            else None
-        ),
-        "leaf_expansion_limit": LEAF_EXPANSION_LIMIT,
-        "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "seconds": seconds,
-        "counts": {
-            "compounds": len(entries),
-            **{
-                status: statuses.get(status, 0)
-                for status in (
-                    "ok",
-                    "over_cap",
-                    "unresolved",
-                    "unknown_id",
-                    "not_mapped",
-                )
-            },
-            "ids_replaced": expander.ids_replaced,
-            "leaves": len(narrow_leaves),
-        },
-        "top_over_cap_classes": dict(expander.over_cap_classes.most_common(10)),
-        "narrow_leaves": sorted(narrow_leaves),
-        "entries": entries,
-    }
-
-    out_path = Path(
-        out_path or lotus_dir / "backgrounds" / f"{_slug(label)}_leaves.json",
-    )
+    Pass ``data`` to reuse loaded LOTUS files (the website does).
+    """
+    data = data or LotusData(lotus_dir)
+    payload = data.background(taxon)
+    out_path = Path(out_path or background_path(data.lotus_dir, payload["taxon"]))
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, indent=1))
+    tmp = out_path.with_suffix(".json.part")
+    tmp.write_text(json.dumps(payload, indent=1))
+    tmp.replace(out_path)
     payload["path"] = str(out_path)
 
-    print(f"{label} ({qid}, {payload['rank']}): {payload['counts']}")
-    if payload["top_over_cap_classes"]:
+    print(
+        f"{payload['taxon_label']} ({payload['taxon']}, {payload['rank']}): "
+        f"{payload['counts']}",
+    )
+    if payload["counts"]["not_mapped"]:
         print(
-            "Most frequent classes of compounds over the cap: "
-            f"{payload['top_over_cap_classes']}",
-        )
-    if statuses.get("not_mapped"):
-        print(
-            f"WARNING: {statuses['not_mapped']} compounds are not in the mapping "
-            "cache yet; run map_structures first.",
+            f"WARNING: {payload['counts']['not_mapped']} compounds are not in the "
+            "compound table; rerun map_structures and compound_table.",
             file=sys.stderr,
         )
-    print(f"Saved {out_path} in {seconds} s")
+    print(f"Saved {out_path} in {payload['seconds']} s")
     return payload
 
 
@@ -296,24 +337,13 @@ def main() -> None:
         help="Wikidata QID (Q158695) or exact scientific / English common name",
     )
     parser.add_argument("--lotus-dir", default="data/lotus")
-    parser.add_argument("--data-dir", default="data", help="ChEBI data folder")
     parser.add_argument(
         "--out",
-        help="Output JSON (default: <lotus-dir>/backgrounds/<name>_leaves.json)",
-    )
-    parser.add_argument(
-        "--cache",
-        help="Mapping cache TSV (default: <lotus-dir>/structure_to_chebi.tsv)",
+        help="Output JSON (default: <lotus-dir>/backgrounds/<QID>_leaves.json)",
     )
     args = parser.parse_args()
     try:
-        build_background(
-            args.taxon,
-            args.lotus_dir,
-            args.data_dir,
-            args.out,
-            args.cache,
-        )
+        build_background(args.taxon, args.lotus_dir, args.out)
     except AmbiguousTaxonError as err:
         sys.exit(str(err))
 

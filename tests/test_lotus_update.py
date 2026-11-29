@@ -203,9 +203,52 @@ def test_update_without_a_cache_maps_everything(tmp_path, monkeypatch):
     monkeypatch.setattr(update, "map_structures", fake_map)
     monkeypatch.setattr(update, "recheck_cache", must_not_run)
     monkeypatch.setattr(update, "check_chebifier_model", must_not_run)
+    monkeypatch.setattr(
+        update,
+        "build_compound_table",
+        lambda *a: calls.append("compound_table"),
+    )
     monkeypatch.setattr(update, "build_taxon_index", lambda *a: ["taxon"])
 
     report = update.update_lotus(tmp_path / "lotus", tmp_path, download=False)
-    assert calls == ["download", "map"]
+    assert calls == ["download", "map", "compound_table"]
     assert report["full_mapping"] is True
     assert report["taxa_indexed"] == 1
+
+
+def test_recheck_moves_an_exact_match_to_the_lowest_shared_id(tmp_path):
+    lotus = tmp_path / "lotus"
+    lotus.mkdir()
+    key = "KKKKKKKKKKKKKK-LLLLLLLLSA-N"
+    pd.DataFrame(
+        {
+            "compound": ["1"],
+            "inchikey": [key],
+            "smiles_conn": ["N"],
+            "smiles_iso": ["N"],
+            "label": ["x"],
+        },
+    ).to_csv(lotus / "structures.csv", index=False)
+    _write_cache(
+        lotus / "structure_to_chebi.tsv",
+        [[key, "N", "CHEBI_749163", "inchikey", "", "", "t"]],
+    )
+    # Two leaves share the InChIKey; the file lists the newer one last.
+    pd.DataFrame(
+        {
+            "IRI": [f"{IRI}16134", f"{IRI}749163"],
+            "SMILES": ["N", "[NH3]"],
+            "Classification": ["structural"] * 2,
+            "InChIKey": [key, key],
+        },
+    ).to_csv(tmp_path / "inchikeys.csv", index=False)
+    pd.DataFrame(
+        {"IRI": [f"{IRI}16134"], "SMILES": ["N"], "Classification": ["structural"]},
+    ).to_csv(tmp_path / "smiles.csv", index=False)
+
+    args = (lotus, tmp_path / "inchikeys.csv", tmp_path / "smiles.csv")
+    assert update.recheck_cache(*args) == {"inchikey -> inchikey": 1}
+    assert (
+        _last(lotus / "structure_to_chebi.tsv").loc[key, "chebi_ids"] == "CHEBI_16134"
+    )
+    assert update.recheck_cache(*args) == {}

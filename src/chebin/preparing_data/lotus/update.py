@@ -7,10 +7,11 @@ keeps it current after each ChEBI update. It runs at the end of
 1. **Download** all of LOTUS again (``download_all``). Into a temporary folder
    first: the previous snapshot is only replaced when every query succeeded,
    so a QLever outage keeps last month's tables.
-2. **Recheck** the cached structures that were not matched exactly
-   (``chebifier_parents``, skeleton matches, ``unresolved``) against the new
-   ChEBI leaves: exact InChIKey/SMILES match, then the skeleton match. No API
-   calls; it catches compounds that ChEBI added since they were mapped.
+2. **Recheck** the cached structures against the new ChEBI leaves: exact
+   InChIKey/SMILES match, then the skeleton match. No API calls. It catches
+   compounds that ChEBI added since they were mapped (``chebifier_parents``,
+   skeleton matches, ``unresolved``), and exact matches that now point to
+   another entry (several leaves sharing an InChIKey: the lowest ID wins).
 3. **Model check**: send a fixed sample of ``chebifier_parents`` structures
    to Chebifier again and compare with the cache. The ``best_model`` alias can
    point to a new model without its name changing; if more than
@@ -20,7 +21,8 @@ keeps it current after each ChEBI update. It runs at the end of
 4. **Map new structures** only (``map_structures`` skips cached InChIKeys).
    Without a cache (e.g. on a new server) every structure is mapped here:
    the one-off full mapping, about 2-3 hours, with steps 2-3 skipped.
-5. **Index the taxa** again (``taxon_index``): leaf counts depend on ChEBI.
+5. **Expand every compound** to its leaves again (``compound_table``) and
+   **index the taxa** (``taxon_index``): both depend on the ChEBI files.
 6. **Clear** the backgrounds built on demand (``backgrounds/``): they were
    built with the previous ChEBI files.
 
@@ -42,6 +44,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from chebin.preparing_data.lotus.compound_table import build_compound_table
 from chebin.preparing_data.lotus.download_all import download_all_lotus
 from chebin.preparing_data.lotus.map_structures import (
     CACHE_COLUMNS,
@@ -71,8 +74,15 @@ LOTUS_FILES = (
 )
 #: The mapping cache and its run log.
 CACHE_FILES = ("structure_to_chebi.tsv", "structure_to_chebi_manifest.json")
-#: Cache sources that a new ChEBI release can improve on.
-RECHECK_SOURCES = ("chebifier_parents", SKELETON_SOURCE, "unresolved")
+#: Cache sources that a new ChEBI release can change. Lookup hits are kept:
+#: they come from ChEBI Lookup itself (lowest ID when there are several).
+RECHECK_SOURCES = (
+    "inchikey",
+    "smiles",
+    "chebifier_parents",
+    SKELETON_SOURCE,
+    "unresolved",
+)
 MODEL_CHECK_FILE = "model_check.json"
 
 
@@ -141,11 +151,14 @@ def recheck_cache(
     cache_path: str | Path | None = None,
     smiles_order: str = "isomeric-first",
 ) -> dict[str, int]:
-    """Match not-exactly-matched cached structures to the current ChEBI leaves.
+    """Match cached structures to the current ChEBI leaves again.
 
-    Appends a row (later rows win) for each InChIKey that now has an exact
-    InChIKey/SMILES match, or, for ``chebifier_parents`` and skeleton rows, a
-    new or changed skeleton match. No API calls. Returns counts per new source.
+    Appends a row (later rows win) for each InChIKey whose exact
+    InChIKey/SMILES match is new or now points to another entry, or, for
+    ``chebifier_parents`` and skeleton rows, whose skeleton match is new or
+    changed. An exact match that is gone is kept (the ID is replaced through
+    ``chebi_replaced_by_map.json`` when the background is built). No API
+    calls. Returns counts per change (``old source -> new source``).
     """
     lotus_dir = Path(lotus_dir)
     cache_path = Path(cache_path or lotus_dir / "structure_to_chebi.tsv")
@@ -166,11 +179,15 @@ def recheck_cache(
             inchikey, source = row["inchikey"], row["source"]
             smiles = candidates.get(inchikey, [])
             match = local_match(inchikey, smiles, inchikey_map, smiles_map)
-            if match is None and source != "unresolved":
+            if match is None and source in ("chebifier_parents", SKELETON_SOURCE):
                 leaves = skeleton_match(inchikey, skeleton_index)
                 if leaves and frozenset(leaves) != _ids(row["chebi_ids"]):
                     match = {"chebi_ids": "|".join(leaves), "source": SKELETON_SOURCE}
-            if match is None:
+            unchanged = match is not None and (
+                match["source"] == source
+                and _ids(match["chebi_ids"]) == _ids(row["chebi_ids"])
+            )
+            if match is None or unchanged:
                 continue
             writer.writerow(
                 {
@@ -195,8 +212,8 @@ def recheck_cache(
         },
     )
     print(
-        f"Recheck: {sum(counts.values())} of {len(rows)} not-exactly-matched "
-        f"InChIKeys now match ChEBI better ({seconds} s): {counts}",
+        f"Recheck: {sum(counts.values())} of {len(rows)} rechecked InChIKeys "
+        f"now map to other ChEBI IDs ({seconds} s): {counts}",
     )
     return counts
 
@@ -364,7 +381,8 @@ def update_lotus(
         workers=workers,
     )
     report["new_structures"] = run["resolved_this_run"]
-    index = timed("taxon_index", build_taxon_index, lotus_dir, data_dir)
+    timed("compound_table", build_compound_table, lotus_dir, data_dir, cache_path)
+    index = timed("taxon_index", build_taxon_index, lotus_dir)
     report["taxa_indexed"] = len(index)
     report["backgrounds_cleared"] = clear_built_backgrounds(lotus_dir)
     report["seconds"] = timings

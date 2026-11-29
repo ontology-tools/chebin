@@ -51,6 +51,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from chebin.calculations.chebi_ids import lowest_chebi_id_map
 from chebin.calculations.smiles_lookup import CHEBIFIER_CLASSIFY_MODEL
 from chebin.preparing_data.lotus.subset import occurrences_for_taxon
 from chebin.preparing_data.skeleton_match import (
@@ -115,19 +116,22 @@ def load_leaf_maps(
     inchikeys_csv: str | Path,
     smiles_csv: str | Path,
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """InChIKey -> ChEBI ID and SMILES -> ChEBI ID for the ChEBI leaf classes."""
+    """InChIKey -> ChEBI ID and SMILES -> ChEBI ID for the ChEBI leaf classes.
+
+    Where several leaves share an InChIKey or SMILES, the lowest ChEBI ID wins
+    (``lowest_chebi_id_map``), as in the website's study-set lookup.
+    """
     by_inchikey = pd.read_csv(inchikeys_csv).dropna(subset=["InChIKey", "IRI"])
     by_smiles = pd.read_csv(smiles_csv).dropna(subset=["SMILES", "IRI"])
     by_smiles["SMILES"] = by_smiles["SMILES"].astype(str).str.strip('"').str.strip()
+    inchikeys = lowest_chebi_id_map(
+        by_inchikey["InChIKey"].astype(str).str.strip(),
+        by_inchikey["IRI"],
+    )
+    smiles = lowest_chebi_id_map(by_smiles["SMILES"], by_smiles["IRI"])
     return (
-        {
-            str(k).strip(): normalize_chebi_id(v)
-            for k, v in zip(by_inchikey["InChIKey"], by_inchikey["IRI"])
-        },
-        {
-            k: normalize_chebi_id(v)
-            for k, v in zip(by_smiles["SMILES"], by_smiles["IRI"])
-        },
+        {k: normalize_chebi_id(v) for k, v in inchikeys.items()},
+        {k: normalize_chebi_id(v) for k, v in smiles.items()},
     )
 
 

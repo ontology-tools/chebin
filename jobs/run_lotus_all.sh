@@ -67,7 +67,8 @@ python -m chebin.preparing_data.lotus.map_structures \
     --workers "$WORKERS" \
     --smiles-order "$SMILES_ORDER"
 
-echo "== Indexing taxa for the website search ($(date))"
+echo "== Expanding compounds to leaves and indexing taxa ($(date))"
+python -m chebin.preparing_data.lotus.compound_table --lotus-dir "$LOTUS_DIR"
 python -m chebin.preparing_data.lotus.taxon_index --lotus-dir "$LOTUS_DIR"
 
 END=$(date +%s)

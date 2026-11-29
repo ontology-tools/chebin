@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from chebin.calculations.chebi_ids import lowest_chebi_id_map
+
 
 def normalize_chebi_id(raw_value):
     if pd.isna(raw_value):
@@ -46,13 +48,17 @@ def connect_lotus_csv_to_chebi_ids(
     lotus = pd.read_csv(lotus_csv_path)
 
     inchikey_lookup = pd.read_csv(inchikeys_csv)
-    inchikey_to_chebi = dict(zip(inchikey_lookup["InChIKey"], inchikey_lookup["IRI"]))
+    # Several ChEBI entries can share an InChIKey or SMILES: take the lowest ID.
+    inchikey_to_chebi = lowest_chebi_id_map(
+        inchikey_lookup["InChIKey"],
+        inchikey_lookup["IRI"],
+    )
 
     smiles_lookup = pd.read_csv(smiles_csv)
     smiles_lookup["SMILES"] = (
         smiles_lookup["SMILES"].astype(str).str.strip('"').str.strip()
     )
-    smiles_to_chebi = dict(zip(smiles_lookup["SMILES"], smiles_lookup["IRI"]))
+    smiles_to_chebi = lowest_chebi_id_map(smiles_lookup["SMILES"], smiles_lookup["IRI"])
 
     lotus["chebi_id"] = None
     lotus["chebi_source"] = None
