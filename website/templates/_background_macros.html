@@ -26,8 +26,7 @@
         <div class="small mt-1" data-lotus-selected>
             {% if current %}
             Selected: <i>{{ current.name }}</i>{% if current.common_name %} ({{ current.common_name }}){% endif %},
-            {{ "{:,}".format(current.n_leaves) }} leaves from {{ "{:,}".format(current.n_compounds_with_leaves) }}
-            of {{ "{:,}".format(current.n_compounds) }} compounds
+            based on {{ "{:,}".format(current.n_leaves) }} leaves
             {% endif %}
         </div>
     </div>
@@ -47,8 +46,7 @@
         var parts = [t.rank, t.kingdom].filter(Boolean).join(', ');
         return {
             title: t.name + (t.common_name ? ' (' + t.common_name + ')' : ''),
-            detail: (parts ? parts + ' · ' : '') + fmt(t.n_leaves) + ' leaves from ' +
-                fmt(t.n_compounds_with_leaves) + ' of ' + fmt(t.n_compounds) + ' compounds',
+            detail: (parts ? parts + ' · ' : '') + 'based on ' + fmt(t.n_leaves) + ' leaves',
         };
     }
 
@@ -84,7 +82,7 @@
             radio.checked = true;
             var d = describe(t);
             var text = 'Selected: ' + d.title + ', ' + d.detail;
-            if (t.few_compounds) { text += '. Note: based on only ' + fmt(t.n_compounds_with_leaves) + ' compounds.'; }
+            if (t.few_compounds) { text += '. Note: these come from only ' + fmt(t.n_compounds_with_leaves) + ' compounds.'; }
             if (t.note) { text += ' ' + t.note; }
             showSelected(text, false);
         }
