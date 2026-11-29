@@ -12,12 +12,18 @@
             <div class="alert alert-warning" role="alert">
                 <h4 class="alert-heading">Background unavailable</h4>
                 <p class="mb-0">
+                    {% if own %}
+                    The analysis cannot be run against <strong>{{ background_label }}</strong>.
+                    {% else %}
                     The <strong>{{ background_label }}</strong> is not available in this
                     installation, so the analysis cannot be run against it.
+                    {% endif %}
                 </p>
             </div>
 
-            {% if reason %}
+            {% if own %}
+            <p>{{ reason }}</p>
+            {% elif reason %}
             <p>{{ reason }}</p>
             <p>
                 Backgrounds for any LOTUS organism need the LOTUS data in the data folder
@@ -38,10 +44,12 @@
                 data pipeline (<code>create_all_files</code>).
             </p>
             {% endif %}
+            {% if not own %}
             <p class="mb-0">
                 In the meantime you can use the full background or one of the other restricted
                 backgrounds.
             </p>
+            {% endif %}
 
             <a class="btn btn-primary mt-4" href="{{ url_for('index') }}">Back to start</a>
         </div>

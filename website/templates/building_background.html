@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block head %}
+<title>ChEBI-N</title>
+{% endblock %}
+
+{% block body %}
+{#- Shown while a long own background is built in the background. Polls its
+    status; when it is ready, posts the original form (without the long text
+    fields) to /run_analysis. -#}
+<div class="page-container">
+    <div class="main-container">
+        <div class="content-card">
+            <h4 class="mb-3">Building your background…</h4>
+            <p>
+                Each of your metabolites is linked to ChEBI in the same way as for the other
+                restricted backgrounds. Structures that are not in ChEBI or LOTUS are looked up
+                with <a href="https://chebifier.hastingslab.org/" rel="noreferrer noopener">Chebifier</a>,
+                which takes about a second each, so a long list can take a few minutes.
+                The analysis starts by itself when it is done; keep this page open.
+            </p>
+            <div class="progress mb-2" role="progressbar" aria-label="Metabolites linked"
+                 aria-valuemin="0" aria-valuemax="100" id="own-progress">
+                <div class="progress-bar" style="width: 0%"></div>
+            </div>
+            <p class="small text-muted" id="own-progress-text" aria-live="polite"></p>
+            <div class="alert alert-danger d-none" role="alert" id="own-failed"></div>
+
+            <form action="{{ url_for('run_analysis') }}" method="POST" id="own-continue">
+                {% for key, value in fields %}
+                <input type="hidden" name="{{ key }}" value="{{ value }}">
+                {% endfor %}
+            </form>
+            <a class="btn btn-secondary mt-3" href="{{ url_for('index') }}">Back to start</a>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var statusUrl = {{ url_for('own_background_status', token=token) | tojson }};
+    var bar = document.querySelector('#own-progress .progress-bar');
+    var text = document.getElementById('own-progress-text');
+    var failed = document.getElementById('own-failed');
+    function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
+
+    function show(state) {
+        if (state.total) {
+            var pct = Math.round(100 * state.done / state.total);
+            bar.style.width = pct + '%';
+            document.getElementById('own-progress').setAttribute('aria-valuenow', pct);
+            text.textContent = fmt(state.done) + ' of ' + fmt(state.total) + ' metabolites linked';
+        }
+    }
+
+    function poll() {
+        fetch(statusUrl)
+            .then(function (r) { return r.json(); })
+            .then(function (state) {
+                show(state);
+                if (state.state === 'done') {
+                    text.textContent = 'Done. Running the analysis…';
+                    document.getElementById('own-continue').submit();
+                } else if (state.state === 'running') {
+                    setTimeout(poll, 1500);
+                } else {
+                    failed.textContent = state.state === 'failed'
+                        ? 'Building your background failed: ' + (state.error || 'unknown error')
+                        : 'Your background could not be found any more. Please start again.';
+                    failed.classList.remove('d-none');
+                }
+            })
+            .catch(function () { setTimeout(poll, 3000); });
+    }
+    show({{ state | tojson }});
+    poll();
+})();
+</script>
+{% endblock %}

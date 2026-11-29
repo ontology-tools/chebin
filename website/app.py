@@ -4,20 +4,26 @@ import sys
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import glob
 import json
+import re
 import time
+import traceback
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 
 from flask import (
     Flask,
+    abort,
     jsonify,
     redirect,
     render_template,
     request,
+    send_file,
     session,
     url_for,
 )
 
-from chebin.calculations import lotus_backgrounds
+from chebin.calculations import lotus_backgrounds, user_background
 from chebin.calculations.chebi_ids import collapse_chebi_prefixes, to_chebi_curie
 from chebin.calculations.data_files import (
     NARROW_BACKGROUND_LEAVES,
@@ -105,9 +111,255 @@ def quick_option_leaf_counts():
     return counts
 
 
+# --- Your own background ---------------------------------------------------
+# Built from the user's list in a worker thread (a long list can take minutes,
+# longer than a request should), saved as website/user_backgrounds/<token>.json
+# with a <token>.status.json next to it, so any server process can report its
+# progress. The session only holds the tokens (the cookie is too small for the
+# background itself). Files are deleted after OWN_MAX_AGE_HOURS.
+
+OWN_PREFIX = "own:"
+OWN_LABEL = "Your own background"
+OWN_DIR = os.path.join(BASE_DIR, "website", "user_backgrounds")
+OWN_MAX_AGE_HOURS = 24
+#: Entries whose problems are listed on the results page; the rest are in the
+#: downloadable file.
+OWN_LIST_LIMIT = 500
+#: How long the submission waits for a build before showing the progress page.
+OWN_WAIT_SECONDS = 3
+_own_builds = ThreadPoolExecutor(max_workers=2)
+
+OWN_STATUS_TEXT = {
+    "over_cap": "its ChEBI classes together have more than {limit} leaves",
+    "unresolved": "no ChEBI match",
+    "unknown_id": "no structure in this ChEBI release (for example a role, or an obsolete ID)",
+    "invalid_structure": "could not be read as a SMILES or InChI",
+    "unrecognised": "not a ChEBI ID, SMILES or InChI",
+    "lookup_failed": "Chebifier could not be reached; try again later",
+}
+
+
+def is_own_background(value):
+    return isinstance(value, str) and value.startswith(OWN_PREFIX)
+
+
+def _own_token(value):
+    """The token of an ``own:<token>`` value, or None if it isn't a valid one."""
+    token = str(value).removeprefix(OWN_PREFIX)
+    return token if re.fullmatch(r"[0-9a-f]{32}", token) else None
+
+
+def _own_paths(token):
+    base = os.path.join(OWN_DIR, token)
+    return base + ".json", base + ".status.json"
+
+
+def _own_allowed(token):
+    """Only the session that made a background can use or download it."""
+    return token is not None and token in session.get("own_backgrounds", [])
+
+
+def _write_json_atomic(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.{uuid.uuid4().hex}.part"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def _build_own_background(token, entries):
+    """Runs in a worker thread: build, save, and keep the status file current."""
+    json_path, status_path = _own_paths(token)
+    last = [0.0]
+
+    def progress(done, total):
+        now = time.monotonic()
+        if done == total or now - last[0] > 0.5:
+            last[0] = now
+            _write_json_atomic(
+                status_path,
+                {"state": "running", "done": done, "total": total},
+            )
+
+    try:
+        payload = user_background.build_user_background(entries, progress=progress)
+        user_background.save_background(payload, json_path)
+        _write_json_atomic(
+            status_path,
+            {
+                "state": "done",
+                "done": len(payload["entries"]),
+                "total": len(payload["entries"]),
+            },
+        )
+    except Exception as err:  # noqa: BLE001 -- reported on the progress page
+        traceback.print_exc()
+        _write_json_atomic(
+            status_path,
+            {"state": "failed", "error": f"{type(err).__name__}: {err}"},
+        )
+
+
+def own_background_state(token):
+    """{"state": "running" | "done" | "failed" | "missing", ...}."""
+    json_path, status_path = _own_paths(token)
+    try:
+        with open(status_path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        if os.path.exists(json_path):
+            return {"state": "done"}
+        return {"state": "missing"}
+
+
+_own_payload_cache = {}
+
+
+def own_background_payload(token):
+    """The saved background (cached until the file changes), or None."""
+    json_path, _ = _own_paths(token)
+    try:
+        mtime = os.path.getmtime(json_path)
+    except OSError:
+        return None
+    hit = _own_payload_cache.get(token)
+    if hit is None or hit[0] != mtime:
+        with open(json_path) as f:
+            hit = (mtime, json.load(f))
+        _own_payload_cache[token] = hit
+    return hit[1]
+
+
+def _own_summary(token, payload):
+    """What the results page shows about an own background."""
+    counts = payload.get("counts", {})
+    entries = payload.get("entries") or {}
+    problems = [
+        {
+            "entry": entry,
+            "status": item.get("status"),
+            "reason": OWN_STATUS_TEXT.get(
+                item.get("status"),
+                item.get("status"),
+            ).format(
+                limit=LEAF_EXPANSION_LIMIT,
+            ),
+        }
+        for entry, item in entries.items()
+        if item.get("status") != "ok"
+    ]
+    return {
+        "token": token,
+        "n_entries": counts.get("entries", len(entries)),
+        "n_ok": counts.get("ok", len(entries) - len(problems)),
+        "n_problems": len(problems),
+        "problems": problems[:OWN_LIST_LIMIT],
+        "from_upload": not entries,
+        "leaves_not_in_this_chebi": counts.get("leaves_not_in_this_chebi", 0),
+        "download_url": url_for("own_background_download", token=token),
+    }
+
+
+def narrow_background_json(background):
+    """What to pass as narrow_background_leaves_json: a path for an own background."""
+    if is_own_background(background):
+        return _own_paths(_own_token(background))[0]
+    return background
+
+
+def is_restricted(background):
+    return is_restricted_background(background) or is_own_background(background)
+
+
+def cleanup_old_own_backgrounds(max_age_hours=OWN_MAX_AGE_HOURS):
+    cutoff = time.time() - max_age_hours * 3600
+    for filepath in glob.glob(os.path.join(OWN_DIR, "*.json")):
+        try:
+            if os.path.getmtime(filepath) < cutoff:
+                os.remove(filepath)
+        except OSError:
+            pass
+
+
+def _own_entries_from_request():
+    """(entries, uploaded background payload or None) from the start-page form.
+
+    Raises ValueError with a message for the user.
+    """
+    entries = user_background.entries_from_text(
+        request.form.get("own_background_text", ""),
+    )
+    upload = request.files.get("own_background_file")
+    uploaded = None
+    if upload and upload.filename:
+        raw = upload.read().decode("utf-8-sig", errors="replace")
+        if upload.filename.lower().endswith(".json"):
+            if entries:
+                msg = (
+                    "Give either a background file downloaded earlier (.json) or "
+                    "a list of metabolites, not both."
+                )
+                raise ValueError(msg)
+            uploaded = user_background.load_background_upload(raw)
+        else:
+            entries += user_background.entries_from_upload(raw, upload.filename)
+    if not entries and uploaded is None:
+        msg = "Type or upload the metabolites of your background."
+        raise ValueError(msg)
+    return entries, uploaded
+
+
+def start_own_background(entries, uploaded):
+    """Save or start building a new own background; return its token."""
+    token = uuid.uuid4().hex
+    session["own_backgrounds"] = [token, *session.get("own_backgrounds", [])][:5]
+    json_path, status_path = _own_paths(token)
+    if uploaded is not None:
+        user_background.save_background(uploaded, json_path)
+        _write_json_atomic(status_path, {"state": "done"})
+        return token, None
+    total = len(user_background.unique_entries(entries))
+    _write_json_atomic(status_path, {"state": "running", "done": 0, "total": total})
+    return token, _own_builds.submit(_build_own_background, token, entries)
+
+
+@app.route("/own_background/<token>/status")
+def own_background_status(token):
+    if not _own_allowed(_own_token(token)):
+        abort(404)
+    return jsonify(own_background_state(token))
+
+
+@app.route("/own_background/<token>/download")
+def own_background_download(token):
+    if not _own_allowed(_own_token(token)):
+        abort(404)
+    json_path, _ = _own_paths(token)
+    if not os.path.exists(json_path):
+        abort(404)
+    return send_file(
+        json_path,
+        mimetype="application/json",
+        as_attachment=True,
+        download_name="chebin_own_background.json",
+    )
+
+
 def background_info(background):
     """What the pages show about the chosen background: label, size, source."""
     background = background or "full"
+    if is_own_background(background):
+        token = _own_token(background)
+        payload = own_background_payload(token) if _own_allowed(token) else None
+        if payload is None:
+            return {"value": background, "label": OWN_LABEL, "lotus": None, "own": None}
+        return {
+            "value": background,
+            "label": OWN_LABEL,
+            "n_leaves": len(payload.get("narrow_leaves", [])),
+            "lotus": None,
+            "own": _own_summary(token, payload),
+        }
     if lotus_backgrounds.is_lotus_background(background):
         try:
             info = lotus_backgrounds.background_metadata(background)
@@ -135,6 +387,20 @@ def _background_problem(background):
     Checked per request rather than at import, since the files appear as soon as the
     pipeline is re-run.
     """
+    if is_own_background(background):
+        token = _own_token(background)
+        state = own_background_state(token) if _own_allowed(token) else {}
+        if state.get("state") == "done" and own_background_payload(token):
+            return None
+        if state.get("state") == "failed":
+            reason = f"Building your background failed: {state.get('error')}"
+        else:
+            reason = (
+                f"It is not available any more: your own backgrounds are kept for "
+                f"{OWN_MAX_AGE_HOURS} hours. Give the metabolites again on the "
+                f"start page."
+            )
+        return {"label": OWN_LABEL.lower(), "reason": reason, "own": True}
     if lotus_backgrounds.is_lotus_background(background):
         try:
             lotus_backgrounds.taxon_info(background)
@@ -164,6 +430,7 @@ def _render_background_unavailable(problem):
         background_label=problem["label"],
         leaves_json=problem.get("leaves_json"),
         reason=problem.get("reason"),
+        own=problem.get("own", False),
     )
 
 
@@ -225,14 +492,16 @@ def submission():
         smiles_option = request.form.get("smiles_option")
         session["smiles_option"] = smiles_option  # Store smiles option in session
         background = request.form.get("background")
+        # Store user's preference for expanding the human background (checkbox)
+        expand_background = bool(request.form.get("expand_background"))
+        session["expand_background"] = expand_background
+        if background == "own":
+            return _submit_own_background()
         # Catch an unavailable background here, before the analysis runs.
         problem = _background_problem(background)
         if problem:
             return _render_background_unavailable(problem)
         session["background"] = background  # Store background in session
-        # Store user's preference for expanding the human background (checkbox)
-        expand_background = bool(request.form.get("expand_background"))
-        session["expand_background"] = expand_background
 
         # The submit page carries the pruning and correction options too
         # (collapsed under "Advanced options", with looping pruning and
@@ -240,6 +509,42 @@ def submission():
         return run_analysis()
 
     return redirect(url_for("index"))
+
+
+def _submit_own_background():
+    """Start building the user's background, then run the analysis on it.
+
+    A short list (or one the LOTUS cache covers) is ready within a few
+    seconds and the analysis runs straight away; otherwise a progress page
+    polls the build and then posts the same form to /run_analysis.
+    """
+    try:
+        entries, uploaded = _own_entries_from_request()
+    except ValueError as err:
+        return _render_background_unavailable(
+            {"label": OWN_LABEL.lower(), "reason": str(err), "own": True},
+        )
+    token, future = start_own_background(entries, uploaded)
+    session["background"] = OWN_PREFIX + token
+    if future is not None:
+        try:
+            future.result(timeout=OWN_WAIT_SECONDS)
+        except FutureTimeout:
+            fields = [
+                (key, OWN_PREFIX + token if key == "background" else value)
+                for key, value in request.form.items(multi=True)
+                if key not in ("own_background_text", "study_set")
+            ]
+            return render_template(
+                "building_background.html",
+                token=token,
+                fields=fields,
+                state=own_background_state(token),
+            )
+    problem = _background_problem(session["background"])
+    if problem:
+        return _render_background_unavailable(problem)
+    return run_analysis()
 
 
 def _split_entries(line):
@@ -501,6 +806,7 @@ def map_p_value_correction_method(method_name):
 def run_analysis():
     # Cleanup old graph files
     cleanup_old_graph_files(max_age_hours=24)
+    cleanup_old_own_backgrounds()
 
     # Generate or retrieve session ID
     if "session_id" not in session:
@@ -529,7 +835,8 @@ def run_analysis():
 
     # Get background from form (allow changing it during re-run)
     background_from_form = request.form.get("background")
-    if background_from_form:
+    # "own" is only the start-page choice; the background itself is own:<token>.
+    if background_from_form and background_from_form != "own":
         # Same guard as in submission(), for the re-run form on the graph page.
         problem = _background_problem(background_from_form)
         if problem:
@@ -624,7 +931,7 @@ def run_analysis():
                 background=session.get("background", "full"),
             )
 
-        elif is_restricted_background(background):
+        elif is_restricted(background):
             if weights_dict:
                 (
                     results,
@@ -635,7 +942,7 @@ def run_analysis():
                     weights_dict,
                     classification=session.get("classification") or "structural",
                     correction_method=correction_method,
-                    narrow_background_leaves_json=background,
+                    narrow_background_leaves_json=narrow_background_json(background),
                     expand_background=session.get("expand_background", True),
                 )
             else:
@@ -648,7 +955,7 @@ def run_analysis():
                     studyset_list,
                     classification=session.get("classification") or "structural",
                     correction_method=correction_method,
-                    narrow_background_leaves_json=background,
+                    narrow_background_leaves_json=narrow_background_json(background),
                     expand_background=session.get("expand_background", True),
                 )
 
@@ -699,7 +1006,7 @@ def run_analysis():
 
     # Use weighted analysis if weights are present, otherwise use standard analysis
     if weights_dict:
-        if is_restricted_background(background):
+        if is_restricted(background):
             (
                 results,
                 pruned_G,
@@ -717,7 +1024,7 @@ def run_analysis():
                 zero_degree_prune=zero_degree_prune,
                 bonferroni_correct=bonferroni_correct,
                 benjamini_hochberg_correct=benjamini_hochberg_correct,
-                narrow_background_leaves_json=background,
+                narrow_background_leaves_json=narrow_background_json(background),
                 expand_background=session.get("expand_background", True),
             )
         else:
@@ -735,7 +1042,7 @@ def run_analysis():
                 benjamini_hochberg_correct=benjamini_hochberg_correct,
             )
     else:
-        if is_restricted_background(background):
+        if is_restricted(background):
             (
                 results,
                 pruned_G,
@@ -753,7 +1060,7 @@ def run_analysis():
                 p_value_threshold=p_value_threshold,
                 zero_degree_prune=zero_degree_prune,
                 classification=session.get("classification") or "structural",
-                narrow_background_leaves_json=background,
+                narrow_background_leaves_json=narrow_background_json(background),
                 expand_background=session.get("expand_background", True),
             )
         else:

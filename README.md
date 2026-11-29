@@ -198,6 +198,34 @@ Four independent choices combine to give the full name:
   }
   ```
 
+  To build a background from your own list of metabolites (e.g. everything
+  measured in a study, with the study set being what changed), use
+  `build_user_background`. It links each ChEBI ID, SMILES or InChI to leaves
+  with the same rules as the built-in backgrounds (see [Your own
+  background](#your-own-background)) and saves a file to pass as above:
+
+  ```python
+  from chebin.calculations.user_background import (
+      build_user_background,
+      read_background_entries,
+  )
+
+  entries = read_background_entries("measured.csv")  # or a list of strings
+  background = build_user_background(entries, out_path="my_background.json")
+  print(background["counts"])  # entries per status, and the number of leaves
+  results, graph, leaves, parents = run_narrow_background_enrichment_analysis(
+      study_set,
+      narrow_background_leaves_json="my_background.json",
+  )
+  ```
+
+  `read_background_entries` reads a `.csv`/`.tsv` (a column named `chebi`,
+  `smiles` or `inchi`, else the first column) or a text file (entries separated
+  as in a study set). The saved file also has `entries`: per entry its ChEBI
+  IDs, how they were found, a status (`ok`, `over_cap`, `unresolved`,
+  `unknown_id`, `invalid_structure`, `unrecognised`, `lookup_failed`) and its
+  leaves.
+
   `expand_background` (default `True`) controls what happens to study-set
   compounds outside the chosen background: kept and added to the background too
   (so every input still gets tested) if `True`, excluded from the study set
@@ -567,6 +595,33 @@ background.
 
 This background also uses data from LOTUS but with taxonomy = *Arabidopsis
 thaliana*. Mapping was done in the same way as for the broad human background.
+
+#### Your own background
+
+A list of metabolites you give yourself, typed or uploaded (`.csv`, `.tsv` or
+`.txt`): for example all metabolites measured in a study, so that the study set
+(those that changed) is compared with what could have been found. Each entry is
+linked to ChEBI in the same way as the compounds of the other restricted
+backgrounds:
+
+1. A ChEBI ID is used as it is (an obsolete ID is replaced by its successor).
+2. A SMILES or InChI is first looked up in the LOTUS mapping, which already
+   covers about 227,000 natural products. Otherwise: an exact InChIKey, then
+   SMILES, match to a ChEBI leaf (the lowest ChEBI ID where several share it),
+   then ChEBI Lookup, then the skeleton match (stereoisomers, see [Study
+   Set](#study-set)), then the parent classes Chebifier predicts.
+3. The deepest of the entry's ChEBI IDs are turned into leaves: a leaf is kept,
+   a class is replaced by its leaves, and an entry whose classes together have
+   more than 150 leaves adds none.
+
+There is no limit on the number of entries. Structures that need Chebifier take
+about a second each, so the website builds a long list in the background and
+starts the analysis when it is done. The results page lists the entries that add
+no leaves (and why), and has a link to download the background: upload that
+`.json` file on the start page to use the same background again without
+rebuilding it. On the website a background is kept for 24 hours. If study-set
+leaves are not in your background, they are added to it when "expand" is ticked
+(the default), and the results page warns about it.
 
 ### Correction Method
 

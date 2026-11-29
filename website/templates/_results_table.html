@@ -34,10 +34,48 @@
     based on {{ "{:,}".format(lt.n_leaves) }} leaves.
     {% if lt.few_compounds %}<span class="text-danger">These come from only {{ lt.n_compounds_with_leaves }} compounds.</span>{% endif %}
     {% if lt.note %}{{ lt.note }}{% endif %}
+{% elif bi.own %}
+    {% set own = bi.own %}
+    your own background, based on {{ "{:,}".format(bi.n_leaves or 0) }} leaves
+    {%- if not own.from_upload %} from {{ "{:,}".format(own.n_ok) }} of your {{ "{:,}".format(own.n_entries) }} entries{% endif %}.
+    <a href="{{ own.download_url }}" class="ms-1">Download background</a>
+    <span class="text-muted small">(upload it again on the start page to reuse it; kept here for 24 hours)</span>
 {% else %}
     {{ bi.label }}{% if bi.n_leaves %} ({{ "{:,}".format(bi.n_leaves) }} leaves){% endif %}.
 {% endif %}
 </p>
+{% if bi.own %}
+{% set own = bi.own %}
+{% set n_expanded = leaves_to_expand_background | default([]) | length %}
+{% if n_expanded %}
+<div class="alert alert-warning" role="alert">
+    {{ n_expanded }} study-set lea{{ 'f is' if n_expanded == 1 else 'ves are' }} not in your background.
+    {% if expand_background %}
+    {{ 'It was' if n_expanded == 1 else 'They were' }} added to the background for this analysis, as "expand" is ticked.
+    {% else %}
+    {{ 'It was' if n_expanded == 1 else 'They were' }} left out of the analysis, as "expand" is not ticked.
+    {% endif %}
+    A study set should normally be part of its background: check that your background has everything that was measured.
+    The leaves are listed in the Processing Summary below.
+</div>
+{% endif %}
+{% if own.leaves_not_in_this_chebi %}
+<p class="small text-muted">{{ own.leaves_not_in_this_chebi }} leaves of the uploaded background are not in the current ChEBI data and were left out.</p>
+{% endif %}
+{% if own.n_problems %}
+<details class="mb-3">
+    <summary>{{ "{:,}".format(own.n_problems) }} of your background entries add no leaves</summary>
+    <ul class="small mt-2">
+    {% for item in own.problems %}
+        <li><code>{{ item.entry }}</code>: {{ item.reason }}</li>
+    {% endfor %}
+    {% if own.n_problems > own.problems | length %}
+        <li>… and {{ "{:,}".format(own.n_problems - own.problems | length) }} more (see the downloaded background)</li>
+    {% endif %}
+    </ul>
+</details>
+{% endif %}
+{% endif %}
 {% endif %}
 
 {% set too_general_excluded = too_general_parent_matches | default([]) | rejectattr('used') | list %}
@@ -291,6 +329,9 @@ function downloadResultsCsv(e) {
     {% if background_info.lotus %}
     {% set lt = background_info.lotus %}
     csv += {{ ('# Background: LOTUS ' ~ lt.name ~ ' (' ~ lt.qid ~ '), based on ' ~ lt.n_leaves ~ ' leaves' ~ (', LOTUS downloaded ' ~ lt.lotus_downloaded_at if lt.lotus_downloaded_at else '')) | tojson }} + '\n';
+    {% elif background_info.own %}
+    {% set own = background_info.own %}
+    csv += {{ ('# Background: your own, based on ' ~ background_info.n_leaves ~ ' leaves' ~ ((' from ' ~ own.n_ok ~ ' of ' ~ own.n_entries ~ ' entries') if not own.from_upload else '')) | tojson }} + '\n';
     {% else %}
     csv += {{ ('# Background: ' ~ background_info.label ~ ((' (' ~ background_info.n_leaves ~ ' leaves)') if background_info.n_leaves else '')) | tojson }} + '\n';
     {% endif %}

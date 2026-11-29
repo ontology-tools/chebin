@@ -36,6 +36,67 @@
 </div>
 {%- endmacro %}
 
+{#- "Your own background" on the start page: a text box and an upload that
+    appear when it is chosen. -#}
+{% macro own_option_start() -%}
+<div class="form-check" data-own-background>
+    <input class="form-check-input" type="radio" name="background" id="background_own" value="own" data-own-radio>
+    <label class="form-check-label" for="background_own">Your own background</label>
+    <button type="button" class="btn btn-sm ms-2 info-button" aria-label="More information about using your own background" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Your own background" data-bs-content="For example all the metabolites measured in your study, with the study set being those that changed. Each one is linked to ChEBI leaves in the same way as for the other restricted backgrounds. You can download the result and upload it again later.">
+        🛈
+    </button>
+    <div class="ms-1 mt-1 d-none" data-own-fields style="max-width: 36rem;">
+        <textarea name="own_background_text" rows="6" class="form-control form-control-sm"
+                  aria-label="Metabolites of your own background"
+                  placeholder="The metabolites of your background: ChEBI IDs, SMILES or InChI, written as for the study set"></textarea>
+        <label class="small mt-2 d-block" for="own_background_file">Or upload a file: .csv, .tsv or .txt, or a background (.json) downloaded earlier</label>
+        <input type="file" name="own_background_file" id="own_background_file" class="form-control form-control-sm"
+               accept=".csv,.tsv,.txt,.json">
+        <div class="small text-muted mt-1">
+            A CSV or TSV file is read from a column named <code>chebi</code>, <code>smiles</code> or <code>inchi</code>
+            (the first one that is filled in, per row), or else from its first column.
+            Your background is kept for 24 hours.
+        </div>
+        <div class="small text-danger mt-1" data-own-error aria-live="polite"></div>
+    </div>
+</div>
+<script>
+(function () {
+    var box = document.currentScript.previousElementSibling;
+    var form = box.closest('form');
+    var radio = box.querySelector('[data-own-radio]');
+    var fields = box.querySelector('[data-own-fields]');
+    var text = fields.querySelector('textarea');
+    var file = fields.querySelector('input[type="file"]');
+    var error = box.querySelector('[data-own-error]');
+    function toggle() { fields.classList.toggle('d-none', !radio.checked); }
+    form.querySelectorAll('input[name="background"]').forEach(function (r) {
+        r.addEventListener('change', toggle);
+    });
+    form.addEventListener('submit', function (e) {
+        if (radio.checked && !text.value.trim() && !file.value) {
+            e.preventDefault();
+            error.textContent = 'Type or upload the metabolites of your background first.';
+            text.focus();
+        }
+    });
+    toggle();
+})();
+</script>
+{%- endmacro %}
+
+{#- On the results page: re-run with the own background in use. -#}
+{% macro own_option_rerun(prefix, background_info) -%}
+{% if background_info and background_info.own %}
+<div class="form-check">
+    <input class="form-check-input" type="radio" name="background" id="{{ prefix }}background_own"
+           value="{{ background_info.value }}" checked>
+    <label class="form-check-label" for="{{ prefix }}background_own">Your own background</label>{{ leaf_count(background_info.n_leaves) }}
+    <div class="small text-muted ms-1">To use another list, start again from the start page.</div>
+</div>
+{% endif %}
+{%- endmacro %}
+
 {% macro lotus_search_script() -%}
 <script>
 (function () {

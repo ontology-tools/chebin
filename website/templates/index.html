@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_background_macros.html" import leaf_count, lotus_option, lotus_search_script %}
+{% from "_background_macros.html" import leaf_count, lotus_option, lotus_search_script, own_option_start %}
 
 {% block head %}
 <title>ChEBI-N</title>
@@ -10,7 +10,7 @@
     <h3 class="mt-2 mb-3">Submission Page</h3>
 
     <div class="main-container">
-    <form action="/submission" method="POST" class="main-form content-card">
+    <form action="/submission" method="POST" enctype="multipart/form-data" class="main-form content-card">
 
         <p>Welcome to ChEBI-N!</p>
         <p>Here, you can submit your study set for enrichment analysis based on the <a href="https://www.ebi.ac.uk/chebi/" style="color: #0f808d; text-decoration: none;">ChEBI ontology</a>. </p>
@@ -88,7 +88,7 @@ CHEBI:46816	0.7465
         </div>
 
         <h4>Choose Background Set</h4>
-        <p>Either use the full ChEBI background population, or a subset of the ontology: one of the quick options, or the natural products LOTUS reports for any organism.</p>
+        <p>Either use the full ChEBI background population, or a subset of the ontology: one of the quick options, the natural products LOTUS reports for any organism, or your own list of metabolites.</p>
 
         <div class="mb-3">
             <div class="form-check">
@@ -125,6 +125,7 @@ CHEBI:46816	0.7465
                 </button>
             </div>
             {{ lotus_option('', none, lotus_available) }}
+            {{ own_option_start() }}
         </div>
 
         <div class="mb-3">
@@ -217,6 +218,13 @@ CHEBI:46816	0.7465
 
             <p><strong>Arabidopsis thaliana-based background</strong></p>
             <p>Based on data from LOTUS (taxonomy = Arabidopsis thaliana) which is based on entities that have been measured in Arabidopsis thaliana samples.</p>
+
+            <p><strong>Your own background</strong></p>
+            <p>A list of metabolites you give, for example everything measured in your study, so that the study set (what changed) is compared with what could have been found.
+                Each entry is linked to ChEBI leaves in the same way as for the other restricted backgrounds: exact match, ChEBI Lookup, stereoisomers, or Chebifier's predicted parents,
+                and an entry whose classes together have more than {{ leaf_expansion_limit }} leaves is left out. The results page lists the entries that were left out,
+                and lets you download the background to upload it again later. If some study-set metabolites are not in your background, they are added to it when
+                "expand" is ticked, with a warning.</p>
 
         </div>
 
