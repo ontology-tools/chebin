@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_background_macros.html" import leaf_count, lotus_option, lotus_search_script %}
 
 {% block head %}
 {{ super()}} <!-- Retain any head content from base.html -->
@@ -1204,14 +1205,14 @@
                             {% if background == 'full' %} checked {% endif %} required>
                             <label class="form-check-label" for="background_full">
                                 Full background
-                            </label>
+                            </label>{{ leaf_count(leaf_counts.full) }}
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="radio" name="background" id="background_human" value="human"
                             {% if background == 'human' %} checked {% endif %}>
                             <label class="form-check-label" for="background_human">
                                 Homo sapiens-based background - broad
-                            </label>
+                            </label>{{ leaf_count(leaf_counts.human) }}
                             <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Human-measured entities" data-bs-content="Based on data derived from the Human Metabolome Database (HMDB) and LOTUS (taxonomy = Homo sapiens) and is thus only based on entities that have been measured in human samples.">
                                 🛈
                             </button>
@@ -1221,7 +1222,7 @@
                             {% if background == 'endogenous_human' %} checked {% endif %}>
                             <label class="form-check-label" for="background_endogenous_human">
                                 Homo sapiens-based background - narrow
-                            </label>
+                            </label>{{ leaf_count(leaf_counts.endogenous_human) }}
                             <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Human-synthesised entities" data-bs-content="Based on data derived from Recon3D (from BiGG Models) that only contains metabolites that are guaranteed to have genetic machinery to be synthesised in the human body, unlike the broader Homo sapiens background, which also includes externally-sourced human-associated compounds (eg drugs, diet).">
                                 🛈
                             </button>
@@ -1231,11 +1232,12 @@
                             {% if background == 'arabidopsis_thaliana' %} checked {% endif %}>
                             <label class="form-check-label" for="background_arabidopsis_thaliana">
                                 Arabidopsis thaliana-based background
-                            </label>
+                            </label>{{ leaf_count(leaf_counts.arabidopsis_thaliana) }}
                             <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Arabidopsis thaliana related entities" data-bs-content="Based on data from LOTUS (taxonomy = Arabidopsis thaliana) which is based on entities that have been measured in Arabidopsis thaliana samples.">
                                 🛈
                             </button>
                         </div>
+                        {{ lotus_option('rerun_', background_info, lotus_available) }}
                         <div class="form-check mt-2">
                             <input class="form-check-input" type="checkbox" name="expand_background" id="expand_background" value="true"
                             {% if expand_background %} checked {% endif %}>
@@ -1397,4 +1399,5 @@
     });
 </script>
 
+{{ lotus_search_script() }}
 {% endblock %}

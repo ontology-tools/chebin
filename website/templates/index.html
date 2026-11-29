@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_background_macros.html" import leaf_count, lotus_option, lotus_search_script %}
 
 {% block head %}
 <title>ChEBI-N</title>
@@ -87,20 +88,20 @@ CHEBI:46816	0.7465
         </div>
 
         <h4>Choose Background Set</h4>
-        <p>Either use the full ChEBI background population, or a subset of the ontology.</p>
+        <p>Either use the full ChEBI background population, or a subset of the ontology: one of the quick options, or the natural products LOTUS reports for any organism.</p>
 
         <div class="mb-3">
             <div class="form-check">
                 <label>
                     <input type="radio" name="background" value="full" required checked class="form-check-input">
                 </label>
-                <label class="form-check-label">Full background</label>
+                <label class="form-check-label">Full background</label>{{ leaf_count(leaf_counts.full) }}
             </div>
             <div class="form-check">
                 <label>
                     <input type="radio" name="background" value="human" class="form-check-input">
                 </label>
-                <label class="form-check-label"><i>Homo sapiens</i>-based background - broad</label>
+                <label class="form-check-label"><i>Homo sapiens</i>-based background - broad</label>{{ leaf_count(leaf_counts.human) }}
                <button type="button" class="btn btn-sm ms-2 info-button" aria-label="More information about the broad Homo sapiens background" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Human-measured entities" data-bs-content="Based on data derived from the Human Metabolome Database (HMDB) and LOTUS (taxonomy = Homo sapiens) and is thus only based on entities that have been measured in human samples.">
                     🛈
                 </button>
@@ -109,7 +110,7 @@ CHEBI:46816	0.7465
                 <label>
                     <input type="radio" name="background" value="endogenous_human" class="form-check-input">
                 </label>
-                <label class="form-check-label"><i>Homo sapiens</i>-based background - narrow</label>
+                <label class="form-check-label"><i>Homo sapiens</i>-based background - narrow</label>{{ leaf_count(leaf_counts.endogenous_human) }}
                <button type="button" class="btn btn-sm ms-2 info-button" aria-label="More information about the narrow Homo sapiens background" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Endogeneous entities" data-bs-content="Based on data derived from Recon3D (from BiGG Models) that only contains metabolites that are guaranteed to have genetic machinery to be synthesised in the human body, unlike the broader Homo sapiens background, which also includes externally-sourced human-associated compounds (eg drugs, diet).">
                     🛈
                 </button>
@@ -118,11 +119,12 @@ CHEBI:46816	0.7465
                 <label>
                     <input type="radio" name="background" value="arabidopsis_thaliana" class="form-check-input">
                 </label>
-                <label class="form-check-label"><i>Arabidopsis thaliana</i>-based background</label>
+                <label class="form-check-label"><i>Arabidopsis thaliana</i>-based background</label>{{ leaf_count(leaf_counts.arabidopsis_thaliana) }}
                <button type="button" class="btn btn-sm ms-2 info-button" aria-label="More information about the Arabidopsis thaliana background" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Arabidopsis thaliana related entities" data-bs-content="Based on data from LOTUS (taxonomy = Arabidopsis thaliana) which is based on entities that have been measured in Arabidopsis thaliana samples.">
                     🛈
                 </button>
             </div>
+            {{ lotus_option('', none, lotus_available) }}
         </div>
 
         <div class="mb-3">
@@ -224,7 +226,7 @@ CHEBI:46816	0.7465
             <p>Since the ChEBI ontology is continuously updated, monthly re-downloads of the data is automatically executed on the first of each month. The date of the last update is stated at the bottom right of the page. Observe that each update may affect the enrichment analysis results.
             </p>
             <p><strong>Data used to build the restricted backgrounds</strong></p>
-            <p>The <a href="https://adafede.github.io/dioxus/lotus-explore-rs/?download=true&format=csv&lang=en&taxon=%2A" style="color: #0f808d; text-decoration: none;">LOTUS</a> data that is used for two of the restricted backgrounds is also re-downloaded together with the ontology. The data used from <a href="https://hmdb.ca/downloads?__cf_chl_f_tk=PKzA5S4Zu3B1eBTzecaAyljzuobbAYBpOpJhsI4ypYk-1783003779-1.0.1.1-tnAXv3O9XdikrbXh_8lgUqmCen.q.0l8xku7hzxTndY" style="color: #0f808d; text-decoration: none;">HMDB</a> was released on 2021-11-17, and the <a href="http://bigg.ucsd.edu/models/Recon3D" style="color: #0f808d; text-decoration: none;">Recon3D</a> model is from 2019-10-31.</p>
+            <p>The <a href="https://lotus-initiative.github.io/lotus-explore-rs/" style="color: #0f808d; text-decoration: none;">LOTUS</a> data that is used for two of the quick-option backgrounds and for the backgrounds of any organism is also re-downloaded together with the ontology. The data used from <a href="https://hmdb.ca/downloads?__cf_chl_f_tk=PKzA5S4Zu3B1eBTzecaAyljzuobbAYBpOpJhsI4ypYk-1783003779-1.0.1.1-tnAXv3O9XdikrbXh_8lgUqmCen.q.0l8xku7hzxTndY" style="color: #0f808d; text-decoration: none;">HMDB</a> was released on 2021-11-17, and the <a href="http://bigg.ucsd.edu/models/Recon3D" style="color: #0f808d; text-decoration: none;">Recon3D</a> model is from 2019-10-31.</p>
         </div>
 
         <h4 class="mb-2 mt-3">
@@ -298,4 +300,5 @@ CHEBI:46816	0.7465
     });
 </script>
 
+{{ lotus_search_script() }}
 {% endblock %}

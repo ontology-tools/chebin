@@ -3,13 +3,27 @@ import sys
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import glob
+import json
 import time
 import uuid
 
-from flask import Flask, redirect, render_template, request, session, url_for
+from flask import (
+    Flask,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
+from chebin.calculations import lotus_backgrounds
 from chebin.calculations.chebi_ids import collapse_chebi_prefixes, to_chebi_curie
-from chebin.calculations.data_files import NARROW_BACKGROUND_LEAVES
+from chebin.calculations.data_files import (
+    NARROW_BACKGROUND_LEAVES,
+    REMOVED_LEAVES_CSV,
+    is_restricted_background,
+)
 from chebin.calculations.fishers_calculations import (
     run_enrichment_analysis,
     run_enrichment_analysis_plain_enrich_pruning_strategy,
@@ -49,34 +63,118 @@ os.chdir(BASE_DIR)
 # the package resolves them against the working directory by default.
 set_data_dir(os.path.join(BASE_DIR, "data"))
 
-# Human-readable names for the backgrounds, used when one is unavailable.
+# Human-readable names for the quick-option backgrounds.
 BACKGROUND_LABELS = {
+    "full": "Full background",
     "human": "Homo sapiens-based background - broad",
     "arabidopsis_thaliana": "Arabidopsis thaliana-based background",
     "endogenous_human": "Homo sapiens-based background - narrow",
 }
 
+_leaf_count_cache = {}
 
-def _missing_background_file(background):
-    """Path of the leaves JSON a restricted background needs, if it isn't on disk.
+
+def _count_leaves(path, count):
+    """Leaf count of a data file, cached until the file changes."""
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None
+    hit = _leaf_count_cache.get(path)
+    if hit is None or hit[0] != mtime:
+        hit = (mtime, count(path))
+        _leaf_count_cache[path] = hit
+    return hit[1]
+
+
+def _json_leaf_count(path):
+    with open(path) as f:
+        return len(json.load(f)["narrow_leaves"])
+
+
+def _csv_row_count(path):
+    with open(path) as f:
+        return max(sum(1 for _ in f) - 1, 0)
+
+
+def quick_option_leaf_counts():
+    """Number of leaves in the full and the quick-option backgrounds."""
+    counts = {"full": _count_leaves(data_path(REMOVED_LEAVES_CSV), _csv_row_count)}
+    for name, filename in NARROW_BACKGROUND_LEAVES.items():
+        counts[name] = _count_leaves(data_path(filename), _json_leaf_count)
+    return counts
+
+
+def background_info(background):
+    """What the pages show about the chosen background: label, size, source."""
+    background = background or "full"
+    if lotus_backgrounds.is_lotus_background(background):
+        try:
+            info = lotus_backgrounds.background_metadata(background)
+        except lotus_backgrounds.LotusBackgroundError:
+            return {"value": background, "label": background, "lotus": None}
+        return {
+            "value": background,
+            "label": f"{info['name']} (LOTUS)",
+            "n_leaves": info["n_leaves"],
+            "lotus": info,
+        }
+    return {
+        "value": background,
+        "label": BACKGROUND_LABELS.get(background, background),
+        "n_leaves": quick_option_leaf_counts().get(background),
+        "lotus": None,
+    }
+
+
+def _background_problem(background):
+    """Why a chosen background can't be used (a dict for the page), or None.
 
     Some backgrounds are optional in the data pipeline: the broad human background is
-    only built when the HMDB XML was present, so a local data folder may legitimately
-    lack it. Checked per request rather than at import, since the file appears as soon
-    as the pipeline is re-run.
+    only built when the HMDB XML was present, and the LOTUS taxa need data/lotus.
+    Checked per request rather than at import, since the files appear as soon as the
+    pipeline is re-run.
     """
+    if lotus_backgrounds.is_lotus_background(background):
+        try:
+            lotus_backgrounds.taxon_info(background)
+        except lotus_backgrounds.LotusBackgroundError as err:
+            return {"label": "chosen LOTUS background", "reason": str(err)}
+        if not lotus_backgrounds.available():
+            return {
+                "label": "chosen LOTUS background",
+                "reason": "The LOTUS data in data/lotus is incomplete.",
+            }
+        return None
     filename = NARROW_BACKGROUND_LEAVES.get(background)
     if filename is None:
         return None
     leaves_json = data_path(filename)
-    return None if os.path.exists(leaves_json) else leaves_json
+    if os.path.exists(leaves_json):
+        return None
+    return {
+        "label": BACKGROUND_LABELS.get(background, background),
+        "leaves_json": leaves_json,
+    }
 
 
-def _render_background_unavailable(background, leaves_json):
+def _render_background_unavailable(problem):
     return render_template(
         "background_unavailable.html",
-        background_label=BACKGROUND_LABELS.get(background, background),
-        leaves_json=leaves_json,
+        background_label=problem["label"],
+        leaves_json=problem.get("leaves_json"),
+        reason=problem.get("reason"),
+    )
+
+
+@app.route("/lotus_taxa")
+def lotus_taxa():
+    """Type-ahead search over the LOTUS taxa that can be used as a background."""
+    if not lotus_backgrounds.available():
+        return jsonify({"available": False, "results": []})
+    query = request.args.get("q", "")
+    return jsonify(
+        {"available": True, "results": lotus_backgrounds.search_taxa(query)},
     )
 
 
@@ -107,7 +205,11 @@ def inject_data_version():
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template(
+        "index.html",
+        leaf_counts=quick_option_leaf_counts(),
+        lotus_available=lotus_backgrounds.available(),
+    )
 
 
 @app.route("/submission", methods=["GET", "POST"])
@@ -123,10 +225,10 @@ def submission():
         smiles_option = request.form.get("smiles_option")
         session["smiles_option"] = smiles_option  # Store smiles option in session
         background = request.form.get("background")
-        # Catch an unavailable background here, before the user fills in a study set.
-        missing_leaves_json = _missing_background_file(background)
-        if missing_leaves_json:
-            return _render_background_unavailable(background, missing_leaves_json)
+        # Catch an unavailable background here, before the analysis runs.
+        problem = _background_problem(background)
+        if problem:
+            return _render_background_unavailable(problem)
         session["background"] = background  # Store background in session
         # Store user's preference for expanding the human background (checkbox)
         expand_background = bool(request.form.get("expand_background"))
@@ -424,12 +526,9 @@ def run_analysis():
     background_from_form = request.form.get("background")
     if background_from_form:
         # Same guard as in submission(), for the re-run form on the graph page.
-        missing_leaves_json = _missing_background_file(background_from_form)
-        if missing_leaves_json:
-            return _render_background_unavailable(
-                background_from_form,
-                missing_leaves_json,
-            )
+        problem = _background_problem(background_from_form)
+        if problem:
+            return _render_background_unavailable(problem)
         session["background"] = background_from_form
 
     # Get expand_background from form (allow changing it during re-run)
@@ -520,7 +619,7 @@ def run_analysis():
                 background=session.get("background", "full"),
             )
 
-        elif background in NARROW_BACKGROUND_LEAVES:
+        elif is_restricted_background(background):
             if weights_dict:
                 (
                     results,
@@ -595,7 +694,7 @@ def run_analysis():
 
     # Use weighted analysis if weights are present, otherwise use standard analysis
     if weights_dict:
-        if background in NARROW_BACKGROUND_LEAVES:
+        if is_restricted_background(background):
             (
                 results,
                 pruned_G,
@@ -631,7 +730,7 @@ def run_analysis():
                 benjamini_hochberg_correct=benjamini_hochberg_correct,
             )
     else:
-        if background in NARROW_BACKGROUND_LEAVES:
+        if is_restricted_background(background):
             (
                 results,
                 pruned_G,
@@ -714,6 +813,9 @@ def _graph_page_context():
             {"bonferroni_correct": False, "benjamini_hochberg_correct": True},
         ),
         "classification": session.get("classification", "structural"),
+        "background_info": background_info(session.get("background", "full")),
+        "leaf_counts": quick_option_leaf_counts(),
+        "lotus_available": lotus_backgrounds.available(),
     }
 
 

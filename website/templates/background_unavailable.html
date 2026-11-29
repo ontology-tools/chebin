@@ -17,6 +17,14 @@
                 </p>
             </div>
 
+            {% if reason %}
+            <p>{{ reason }}</p>
+            <p>
+                Backgrounds for any LOTUS organism need the LOTUS data in the data folder
+                (<code>data/lotus</code>), which the monthly data update builds. Only taxa
+                whose background has at least 100 leaves can be chosen.
+            </p>
+            {% else %}
             <p>
                 Its data file <code>{{ leaves_json }}</code> is missing. The broad
                 <em>Homo sapiens</em> background is built from the Human Metabolome Database,
@@ -29,6 +37,7 @@
                 place it in the data folder as <code>hmdb_metabolites.xml</code>, and re-run the
                 data pipeline (<code>create_all_files</code>).
             </p>
+            {% endif %}
             <p class="mb-0">
                 In the meantime you can use the full background or one of the other restricted
                 backgrounds.

@@ -42,16 +42,30 @@ def resolve_narrow_background_leaves_json(value: str | None) -> str:
     """Resolve a restricted-background selector to a leaves JSON path.
 
     ``value`` may be a short name from :data:`NARROW_BACKGROUND_LEAVES`
-    (``"human"``, ``"arabidopsis_thaliana"``, ``"endogenous_human"``), an
-    explicit path to a leaves JSON, or ``None`` (defaults to ``"human"``). Short
-    names are resolved against the configured data folder; anything else is
-    returned unchanged, so an explicit path works exactly as before.
+    (``"human"``, ``"arabidopsis_thaliana"``, ``"endogenous_human"``), a LOTUS
+    taxon as ``"lotus:Q<number>"`` (built from ``<data>/lotus`` on first use,
+    see :mod:`chebin.calculations.lotus_backgrounds`), an explicit path to a
+    leaves JSON, or ``None`` (defaults to ``"human"``). Short names are resolved
+    against the configured data folder; anything else is returned unchanged, so
+    an explicit path works exactly as before.
     """
     if value is None:
         value = "human"
     if value in NARROW_BACKGROUND_LEAVES:
         return data_path(NARROW_BACKGROUND_LEAVES[value])
+    if value.startswith("lotus:"):
+        # Imported here: it pulls in the LOTUS build code, which imports this module.
+        from chebin.calculations.lotus_backgrounds import background_json
+
+        return background_json(value)
     return value
+
+
+def is_restricted_background(value: object) -> bool:
+    """A quick-option or LOTUS-taxon background (anything but ``"full"``)."""
+    return isinstance(value, str) and (
+        value in NARROW_BACKGROUND_LEAVES or value.startswith("lotus:")
+    )
 
 
 def load_data_files():

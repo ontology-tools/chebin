@@ -1,0 +1,164 @@
+{#- Shared pieces of the background choice, used on the start page and in the
+    re-run dialog on the results page. -#}
+
+{% macro leaf_count(n) -%}
+{% if n %}<span class="text-muted small ms-1">({{ "{:,}".format(n) }} leaves)</span>{% endif %}
+{%- endmacro %}
+
+{#- The "any organism" option: a radio whose value is set to lotus:Q<number>
+    by the search box underneath it. -#}
+{% macro lotus_option(prefix, background_info, lotus_available) -%}
+{% set current = background_info.lotus if background_info and background_info.lotus else none %}
+<div class="form-check" data-lotus-search>
+    <input class="form-check-input" type="radio" name="background" id="{{ prefix }}background_lotus"
+           value="{{ current.value if current else '' }}" data-lotus-radio
+           {% if current %}checked{% endif %} {% if not lotus_available %}disabled{% endif %}>
+    <label class="form-check-label" for="{{ prefix }}background_lotus">Any organism (LOTUS)</label>
+    <button type="button" class="btn btn-sm ms-2 info-button" aria-label="More information about LOTUS backgrounds" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="Any organism (LOTUS)" data-bs-content="Built from the natural products LOTUS reports for the chosen taxon and all taxa below it (e.g. a genus includes its species). Each compound is linked to ChEBI in the same way as for the other restricted backgrounds. Taxa whose background has at least 100 leaves can be chosen.">
+        🛈
+    </button>
+    {% if lotus_available %}
+    <div class="ms-1 mt-1" style="max-width: 36rem;">
+        <input type="search" class="form-control form-control-sm" autocomplete="off" data-lotus-input
+               aria-label="Search a LOTUS taxon"
+               placeholder="Search a taxon: scientific or common name, or Wikidata QID">
+        <div class="list-group mt-1" data-lotus-results style="max-height: 18rem; overflow-y: auto;"></div>
+        <div class="small mt-1" data-lotus-selected>
+            {% if current %}
+            Selected: <i>{{ current.name }}</i>{% if current.common_name %} ({{ current.common_name }}){% endif %},
+            {{ "{:,}".format(current.n_leaves) }} leaves from {{ "{:,}".format(current.n_compounds_with_leaves) }}
+            of {{ "{:,}".format(current.n_compounds) }} compounds
+            {% endif %}
+        </div>
+    </div>
+    {% else %}
+    <div class="small text-muted ms-1">Not available: the LOTUS data has not been built in this installation.</div>
+    {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro lotus_search_script() -%}
+<script>
+(function () {
+    function fmt(n) { return Number(n).toLocaleString('en-US'); }
+
+    function describe(t) {
+        // Plain text only: names come from Wikidata.
+        var parts = [t.rank, t.kingdom].filter(Boolean).join(', ');
+        return {
+            title: t.name + (t.common_name ? ' (' + t.common_name + ')' : ''),
+            detail: (parts ? parts + ' · ' : '') + fmt(t.n_leaves) + ' leaves from ' +
+                fmt(t.n_compounds_with_leaves) + ' of ' + fmt(t.n_compounds) + ' compounds',
+        };
+    }
+
+    function setup(box) {
+        var form = box.closest('form');
+        var radio = box.querySelector('[data-lotus-radio]');
+        var input = box.querySelector('[data-lotus-input]');
+        var list = box.querySelector('[data-lotus-results]');
+        var selected = box.querySelector('[data-lotus-selected]');
+        if (!input) { return; }
+        var timer = null;
+        var lastQuery = '';
+
+        function showSelected(text, warn) {
+            selected.textContent = text;
+            selected.className = 'small mt-1' + (warn ? ' text-danger' : '');
+        }
+
+        function choose(t) {
+            list.replaceChildren();
+            input.value = '';
+            if (t.value.indexOf('lotus:') !== 0) {
+                // The same background as a quick option: select that one.
+                var quick = form.querySelector('input[name="background"][value="' + t.value + '"]');
+                if (quick) {
+                    quick.checked = true;
+                    radio.value = '';
+                    showSelected(t.name + ' is the same as the quick option above, so that one is selected.');
+                    return;
+                }
+            }
+            radio.value = t.value;
+            radio.checked = true;
+            var d = describe(t);
+            var text = 'Selected: ' + d.title + ', ' + d.detail;
+            if (t.few_compounds) { text += '. Note: based on only ' + fmt(t.n_compounds_with_leaves) + ' compounds.'; }
+            if (t.note) { text += ' ' + t.note; }
+            showSelected(text, false);
+        }
+
+        function render(results) {
+            list.replaceChildren();
+            if (!results.length) {
+                var none = document.createElement('div');
+                none.className = 'list-group-item small text-muted';
+                none.textContent = 'No taxon with a background of at least 100 leaves matches.';
+                list.appendChild(none);
+                return;
+            }
+            results.forEach(function (t) {
+                var d = describe(t);
+                var item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'list-group-item list-group-item-action py-1';
+                var title = document.createElement('div');
+                var name = document.createElement('i');
+                name.textContent = t.name;
+                title.appendChild(name);
+                if (t.common_name) { title.appendChild(document.createTextNode(' (' + t.common_name + ')')); }
+                if (t.value.indexOf('lotus:') !== 0) {
+                    var badge = document.createElement('span');
+                    badge.className = 'badge bg-secondary ms-2';
+                    badge.textContent = 'quick option';
+                    title.appendChild(badge);
+                }
+                if (t.few_compounds) {
+                    var warn = document.createElement('span');
+                    warn.className = 'badge bg-warning text-dark ms-2';
+                    warn.textContent = 'only ' + fmt(t.n_compounds_with_leaves) + ' compounds';
+                    warn.title = 'This background comes from few compounds, so it says little about the organism as a whole.';
+                    title.appendChild(warn);
+                }
+                var detail = document.createElement('div');
+                detail.className = 'small text-muted';
+                detail.textContent = d.detail + (t.note ? ' · ' + t.note : '');
+                item.appendChild(title);
+                item.appendChild(detail);
+                item.addEventListener('click', function () { choose(t); });
+                list.appendChild(item);
+            });
+        }
+
+        input.addEventListener('input', function () {
+            clearTimeout(timer);
+            var q = input.value.trim();
+            if (q.length < 2) { list.replaceChildren(); return; }
+            timer = setTimeout(function () {
+                lastQuery = q;
+                fetch('/lotus_taxa?q=' + encodeURIComponent(q))
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) { if (q === lastQuery) { render(data.results || []); } })
+                    .catch(function () { showSelected('The search could not be reached; try again.', true); });
+            }, 200);
+        });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); }
+        });
+
+        if (form) {
+            form.addEventListener('submit', function (e) {
+                if (radio.checked && !radio.value) {
+                    e.preventDefault();
+                    showSelected('Choose a taxon from the search results first.', true);
+                    input.focus();
+                }
+            });
+        }
+    }
+
+    document.querySelectorAll('[data-lotus-search]').forEach(setup);
+})();
+</script>
+{%- endmacro %}

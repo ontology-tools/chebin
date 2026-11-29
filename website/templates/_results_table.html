@@ -23,6 +23,22 @@
 <div class="page-container">
 <h3 class="mt-4 mb-3">Enrichment Analysis Results</h3>
 <p>Removed classes are specified below the results table.</p>
+{% if background_info %}
+{% set bi = background_info %}
+<p class="mb-3"><strong>Background:</strong>
+{% if bi.lotus %}
+    {% set lt = bi.lotus %}
+    natural products of <i>{{ lt.name }}</i>{% if lt.common_name %} ({{ lt.common_name }}){% endif %}
+    {%- if lt.rank %}, {{ lt.rank }}{% endif %} in LOTUS
+    (<a href="{{ lt.wikidata_url }}" rel="noreferrer noopener" target="_blank">{{ lt.qid }}</a>{% if lt.lotus_downloaded_at %}, downloaded {{ lt.lotus_downloaded_at }}{% endif %}):
+    {{ "{:,}".format(lt.n_leaves) }} leaves from {{ "{:,}".format(lt.n_compounds_with_leaves) }} of {{ "{:,}".format(lt.n_compounds) }} compounds.
+    {% if lt.few_compounds %}<span class="text-danger">Based on only {{ lt.n_compounds_with_leaves }} compounds.</span>{% endif %}
+    {% if lt.note %}{{ lt.note }}{% endif %}
+{% else %}
+    {{ bi.label }}{% if bi.n_leaves %} ({{ "{:,}".format(bi.n_leaves) }} leaves){% endif %}.
+{% endif %}
+</p>
+{% endif %}
 
 {% set too_general_excluded = too_general_parent_matches | default([]) | rejectattr('used') | list %}
 {% set unlinked_inputs = results.get('unlinked_inputs') or [] %}
@@ -267,6 +283,14 @@ function downloadResultsCsv(e) {
     // The method and the number of tests are the same for every class in a
     // hierarchy, so they go once at the top rather than in every row.
     let csv = '';
+    {% if background_info %}
+    {% if background_info.lotus %}
+    {% set lt = background_info.lotus %}
+    csv += {{ ('# Background: LOTUS ' ~ lt.name ~ ' (' ~ lt.qid ~ '), ' ~ lt.n_leaves ~ ' leaves from ' ~ lt.n_compounds_with_leaves ~ ' of ' ~ lt.n_compounds ~ ' compounds' ~ (', LOTUS downloaded ' ~ lt.lotus_downloaded_at if lt.lotus_downloaded_at else '')) | tojson }} + '\n';
+    {% else %}
+    csv += {{ ('# Background: ' ~ background_info.label ~ ((' (' ~ background_info.n_leaves ~ ' leaves)') if background_info.n_leaves else '')) | tojson }} + '\n';
+    {% endif %}
+    {% endif %}
     {% if correction %}
     csv += {{ ('# Correction method: ' ~ method_labels.get(correction.method, correction.method)) | tojson }} + '\n';
     {% if correction.method != 'none' %}

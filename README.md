@@ -150,10 +150,18 @@ Four independent choices combine to give the full name:
   | Homo sapiens broad (LOTUS + HMDB) --- default | `"human"`                       |
   | Homo sapiens narrow (Recon3D)                 | `"endogenous_human"`            |
   | Arabidopsis thaliana                          | `"arabidopsis_thaliana"`        |
+  | Any LOTUS taxon, by Wikidata QID              | `"lotus:Q843136"` (Penicillium) |
+
+  A LOTUS taxon covers the natural products LOTUS reports for it and all taxa
+  below it; it can be chosen when its background has at least 100 leaves. It
+  needs the LOTUS files in `data/lotus/`, which `create_all_files()` builds (the
+  first time, mapping all of LOTUS takes 2--3 hours of Chebifier calls; see
+  [DATA_WORKFLOW.md](DATA_WORKFLOW.md)). The background is built on first use
+  and saved in `data/lotus/backgrounds/`.
 
   An explicit path to a leaves JSON also still works (e.g. a custom background
-  for another taxon) --- the three short names above are just a convenience for
-  the built-in ones:
+  for another taxon) --- the short names above are just a convenience for the
+  built-in ones:
 
   ```python
   results, graph, leaves, parents = run_narrow_background_enrichment_analysis(
