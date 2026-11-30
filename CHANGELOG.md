@@ -10,6 +10,17 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- elim scoring (Alexa et al. 2006, the `elim` algorithm of topGO), chosen with
+  `scoring="elim"` on the unweighted `run_*` functions and as "Scoring" on the
+  website. Classes are scored from the most specific up; a class with p <= 0.01
+  has its leaves (or metabolites, when counting metabolites) removed from all
+  its ancestors, from their counts and from the totals. Structures and roles are
+  scored separately. elim p-values are not corrected for multiple testing, and
+  the significance threshold defaults to 0.01 (`p_value_threshold` now defaults
+  to `None`: 0.05 for classic, 0.01 for elim). Results carry `scoring`; with
+  elim each class also has `p_value_classic`, `n_ss_eliminated` and
+  `n_bg_eliminated`, which are added to the CSV. Not available for weighted
+  study sets.
 - Every `run_*` function now also returns `all_tested_results`, with every
   tested class including those hidden by pruning (each with `shown_in_graph`),
   and `correction`, with the correction method and the number of tests per

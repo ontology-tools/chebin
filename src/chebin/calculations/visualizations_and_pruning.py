@@ -730,6 +730,8 @@ def graph_to_cytoscape_dict(
             enr = enr_dict[label]
             node_data["p_value"] = enr.get("p_value")
             node_data["p_value_corrected"] = enr.get("p_value_corrected")
+            if enr.get("scoring") == "elim":
+                node_data["p_value_classic"] = enr.get("p_value_classic")
             node_data["p_value_reason"] = "present"
         else:
             if enr_dict is None:

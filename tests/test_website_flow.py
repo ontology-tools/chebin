@@ -9,6 +9,7 @@ tab, and a banner on the graph when not everything submitted was analysed.
 import contextlib
 import io
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -150,3 +151,55 @@ def test_settings_rerun_returns_to_the_graph_and_applies_smiles_option(client):
     assert 'id="cy"' in html
     assert 'id="table-pane"' in html
     assert _session(client, "smiles_option") == "exclude"
+
+
+def _tag(html, element_id):
+    """The opening tag of the element with this id, whitespace normalised."""
+    match = re.search(rf'<[^>]*id="{element_id}"[^>]*>', html)
+    assert match, element_id
+    return " ".join(match.group(0).split())
+
+
+def test_submit_page_offers_elim_with_classic_preselected(client):
+    html = client.get("/").get_data(as_text=True)
+    assert "checked" in _tag(html, "scoring_classic")
+    assert "checked" not in _tag(html, "scoring_elim")
+    assert "disabled" not in _tag(html, "p_value_correction_method")
+
+
+@needs_data
+def test_elim_scoring_is_used_without_correction(client):
+    study_set = "CHEBI:16977\nCHEBI:15603\nCHEBI:17191\nCHEBI:16414\nCHEBI:17115"
+    response = _post(
+        client,
+        "/submission",
+        {
+            "study_set": study_set,
+            **FORM,
+            "scoring": "elim",
+            "p_value_correction_method": "benjamini_hochberg",
+        },
+    )
+    html = response.get_data(as_text=True)
+    assert _session(client, "scoring_used") == "elim"
+    assert "Scored with elim" in html
+    assert "<th>elim p-value</th>" in html
+    assert "# Scoring: elim (cutoff 0.01)" in html  # CSV download header
+    assert "const defaultPThreshold = 0.01;" in html
+    # The Settings dialog keeps elim, with the correction disabled.
+    assert "checked" in _tag(html, "scoring_elim")
+    assert "disabled" in _tag(html, "p_value_correction_method")
+
+
+@needs_data
+def test_elim_falls_back_to_classic_with_weights(client):
+    response = _post(
+        client,
+        "/submission",
+        {"study_set": "CHEBI:17234, 5\nCHEBI:15603, 2", **FORM, "scoring": "elim"},
+    )
+    html = response.get_data(as_text=True)
+    assert _session(client, "scoring_used") == "classic"
+    assert "elim is not available for weighted study sets" in html
+    assert "disabled" in _tag(html, "scoring_elim")
+    assert "checked" in _tag(html, "scoring_classic")

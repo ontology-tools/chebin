@@ -30,6 +30,7 @@ from chebin.calculations.data_files import (
     REMOVED_LEAVES_CSV,
     is_restricted_background,
 )
+from chebin.calculations.elim_scoring import SCORING_METHODS, default_p_value_threshold
 from chebin.calculations.fishers_calculations import (
     run_enrichment_analysis,
     run_enrichment_analysis_plain_enrich_pruning_strategy,
@@ -905,6 +906,15 @@ def run_analysis():
 
     background = session.get("background")
     count = count_mode(background, weights_dict)
+
+    if request.form.get("scoring") in SCORING_METHODS:
+        session["scoring"] = request.form["scoring"]
+    # elim is not available for weighted study sets.
+    scoring = (
+        "elim" if session.get("scoring") == "elim" and not weights_dict else "classic"
+    )
+    session["scoring_used"] = scoring
+
     # Looping pruning is the default when no choice was sent.
     looping_prune_method = request.form.get("looping_prune_method") or "plain_enrich"
 
@@ -928,6 +938,7 @@ def run_analysis():
                         studyset_list,
                         classification=session.get("classification") or "structural",
                         correction_method=correction_method,
+                        scoring=scoring,
                     )
                 )
             # Save JSON representation of pruned_G in session for graph visualization
@@ -983,6 +994,7 @@ def run_analysis():
                     narrow_background_leaves_json=narrow_background_json(background),
                     expand_background=session.get("expand_background", True),
                     count=count,
+                    scoring=scoring,
                 )
 
             graph_json_file = f"website/static/data/graph_{session['session_id']}.json"
@@ -1020,7 +1032,11 @@ def run_analysis():
     linear_branch_n = int(request.form.get("linear_branch_n", 2))
 
     high_p_value_prune = request.form.get("high_p_value_prune") == "true"
-    p_value_threshold = float(request.form.get("p_value_threshold", 0.05))
+    form_threshold = request.form.get("p_value_threshold")
+    p_value_threshold = default_p_value_threshold(
+        scoring,
+        float(form_threshold) if form_threshold else None,
+    )
 
     zero_degree_prune = request.form.get("zero_degree_prune") == "true"
 
@@ -1089,6 +1105,7 @@ def run_analysis():
                 classification=session.get("classification") or "structural",
                 narrow_background_leaves_json=narrow_background_json(background),
                 expand_background=session.get("expand_background", True),
+                scoring=scoring,
             )
         else:
             results, pruned_G = run_enrichment_analysis(
@@ -1103,6 +1120,7 @@ def run_analysis():
                 p_value_threshold=p_value_threshold,
                 zero_degree_prune=zero_degree_prune,
                 classification=session.get("classification") or "structural",
+                scoring=scoring,
             )
 
     # Save JSON representation of pruned_G in session for graph visualization
@@ -1157,6 +1175,13 @@ def _graph_page_context():
         "lotus_available": lotus_backgrounds.available(),
         "count": session.get("count", "leaves"),
         "has_weights": bool(session.get("weights_dict")),
+        # The choice in the form, and what the last run used (classic with weights).
+        "scoring": session.get("scoring", "classic"),
+        "scoring_requested": session.get("scoring", "classic"),
+        "p_threshold_default": default_p_value_threshold(
+            session.get("scoring_used", "classic"),
+            None,
+        ),
     }
 
 

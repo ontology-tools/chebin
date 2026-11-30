@@ -559,10 +559,14 @@
             const node = evt.target;
             clearTimeout(hideTimer);
 
-            tooltip.innerHTML =
-                titleHtml(node) + '<br>' +
-                'p-value: ' + formatP(node.data('p_value')) + '<br>' +
-                'corr. p-value: ' + formatP(node.data('p_value_corrected'));
+            // elim results carry the classic p-value too; their own is not corrected.
+            tooltip.innerHTML = node.data('p_value_classic') != null
+                ? titleHtml(node) + '<br>' +
+                  'elim p-value: ' + formatP(node.data('p_value')) + '<br>' +
+                  'classic p-value: ' + formatP(node.data('p_value_classic'))
+                : titleHtml(node) + '<br>' +
+                  'p-value: ' + formatP(node.data('p_value')) + '<br>' +
+                  'corr. p-value: ' + formatP(node.data('p_value_corrected'));
 
             tooltip.style.display = 'block';
             placeTooltipBy(node);
@@ -842,7 +846,9 @@
         /////////
 
         // Current client-side view filter state.
-        let pThreshold      = 0.05;   // hide nodes whose p-value exceeds this
+        // 0.05, or 0.01 for elim scoring (whose p-values are not corrected).
+        const defaultPThreshold = {{ p_threshold_default | default(0.05) | tojson }};
+        let pThreshold      = defaultPThreshold;   // hide nodes whose p-value exceeds this
         let keepPathsToRoot = true;   // keep ancestors so survivors stay connected
 
         // Walk upward (outgoers = parents in this directed graph) collecting
@@ -1153,7 +1159,7 @@
                         }
 
                         labelsVisible   = true;
-                        pThreshold      = 0.05;
+                        pThreshold      = defaultPThreshold;
                         keepPathsToRoot = true;
                         applyLabelVisibility();
                         syncFilterControls();   // also runs syncViewControls()
@@ -1162,9 +1168,10 @@
                         break;
 
                     case 'hide-non-significant':
-                        // Reset the threshold to the conventional 0.05 and drop
-                        // ancestors, matching this action's original behaviour.
-                        pThreshold = 0.05;
+                        // Reset the threshold to the default (0.05, or 0.01 for
+                        // elim) and drop ancestors, matching this action's
+                        // original behaviour.
+                        pThreshold = defaultPThreshold;
                         keepPathsToRoot = false;
                         syncFilterControls();
                         applyVisibility();

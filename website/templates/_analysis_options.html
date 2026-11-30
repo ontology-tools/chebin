@@ -4,8 +4,14 @@
     Takes the last-used settings when there are any (`pruning`, `correction_method`,
     as stored in the session); otherwise looping pruning and Benjamini-Hochberg are
     selected. The manual pruners only apply without looping pruning, so they are
-    disabled while it is selected. -#}
+    disabled while it is selected.
+
+    Scoring (`scoring`): classic or elim. elim p-values are not corrected, so the
+    correction choice is disabled while elim is selected, and the p-value threshold
+    defaults to 0.01 instead of 0.05. elim is not available with weights. -#}
 {% set pruning = pruning or {} %}
+{% set scoring_choice = 'classic' if has_weights else (scoring or 'classic') %}
+{% set default_threshold = 0.01 if scoring_choice == 'elim' else 0.05 %}
 {% set correction_flags = correction_method or {'benjamini_hochberg_correct': True} %}
 {% set looping = pruning.get('method', 'plain_enrich') != 'custom' %}
 <div class="analysis-options">
@@ -52,7 +58,7 @@
         </div>
         <div class="mb-3 ms-4">
             <label for="p_value_threshold" class="form-label small text-muted">p-value threshold (a node with a higher p-value is kept if it has a descendant below the threshold):</label>
-            <input type="number" name="p_value_threshold" id="p_value_threshold" value="{{ pruning.get('p_value_threshold', 0.05) }}" step="0.01" min="0" max="1" class="form-control" style="max-width:150px;">
+            <input type="number" name="p_value_threshold" id="p_value_threshold" value="{{ pruning.get('p_value_threshold', default_threshold) }}" step="0.01" min="0" max="1" class="form-control" style="max-width:150px;">
         </div>
 
         <div class="form-check form-switch mb-1">
@@ -61,10 +67,27 @@
         </div>
     </fieldset>
 
+    <h6>Scoring</h6>
+    <div class="mb-3">
+        <div class="form-check">
+            <input class="form-check-input" type="radio" name="scoring" id="scoring_classic" value="classic" {% if scoring_choice != 'elim' %}checked{% endif %}>
+            <label class="form-check-label" for="scoring_classic">Classic: every class tested on its own</label>
+        </div>
+        <div class="form-check">
+            <input class="form-check-input" type="radio" name="scoring" id="scoring_elim" value="elim" {% if scoring_choice == 'elim' %}checked{% endif %} {% if has_weights %}disabled{% endif %}>
+            <label class="form-check-label" for="scoring_elim">
+                elim: takes the hierarchy into <span class="text-nowrap">account
+                    <button type="button" class="btn btn-sm ms-2 info-button" style="border: none; background: none; color: #800020; padding: 0;" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="top" title="elim scoring" data-bs-content="The elim algorithm of topGO (Alexa et al., 2006). Classes are scored from the most specific up; a class with p &le; 0.01 has its leaves removed from all its ancestors, so a general class is only significant on top of what its significant subclasses explain. elim p-values are not corrected for multiple testing, and 0.01 is used as the significance threshold. Not available for weighted study sets.">🛈</button></span>
+            </label>
+        </div>
+        {% if has_weights %}<div class="form-text">Not with weights: your study set has weights, so the classic test is used.</div>{% endif %}
+    </div>
+
     <h6>p-value correction</h6>
     <div class="mb-3">
         <label for="p_value_correction_method" class="form-label small text-muted">Applied once, before pruning, separately for structure and role classes:</label>
-        <select name="p_value_correction_method" id="p_value_correction_method" class="form-select" style="max-width: 300px;">
+        <div class="form-text elim-no-correction" {% if scoring_choice != 'elim' %}hidden{% endif %}>Not with elim: elim p-values are not corrected.</div>
+        <select name="p_value_correction_method" id="p_value_correction_method" class="form-select" style="max-width: 300px;" {% if scoring_choice == 'elim' %}disabled{% endif %}>
             <option value="benjamini_hochberg" {% if correction_flags.get('benjamini_hochberg_correct') %}selected{% endif %}>Benjamini-Hochberg</option>
             <option value="bonferroni" {% if correction_flags.get('bonferroni_correct') and not correction_flags.get('benjamini_hochberg_correct') %}selected{% endif %}>Bonferroni</option>
             <option value="none" {% if not correction_flags.get('bonferroni_correct') and not correction_flags.get('benjamini_hochberg_correct') %}selected{% endif %}>None</option>
@@ -79,6 +102,21 @@
         options.querySelectorAll('input[name="looping_prune_method"]').forEach(function (radio) {
             radio.addEventListener('change', function () {
                 pruners.disabled = options.querySelector('#plain_enrich').checked;
+            });
+        });
+
+        // elim: no correction, and 0.01 instead of 0.05 as the threshold (only
+        // swapped while the threshold is still at the other default).
+        const correction = options.querySelector('#p_value_correction_method');
+        const noCorrection = options.querySelector('.elim-no-correction');
+        const threshold = options.querySelector('#p_value_threshold');
+        options.querySelectorAll('input[name="scoring"]').forEach(function (radio) {
+            radio.addEventListener('change', function () {
+                const elim = options.querySelector('#scoring_elim').checked;
+                correction.disabled = elim;
+                noCorrection.hidden = !elim;
+                if (elim && parseFloat(threshold.value) === 0.05) threshold.value = '0.01';
+                if (!elim && parseFloat(threshold.value) === 0.01) threshold.value = '0.05';
             });
         });
     });

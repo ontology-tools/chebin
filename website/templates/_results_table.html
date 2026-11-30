@@ -177,9 +177,22 @@
 <h4 class="mt-4 mb-3">Results Table</h4>
 {% set correction = results.get('correction') or {} %}
 {% set method_labels = {'benjamini_hochberg': 'Benjamini-Hochberg', 'bonferroni': 'Bonferroni', 'none': 'None'} %}
+{% set scoring_info = results.get('scoring') or {} %}
+{% set elim = scoring_info.get('method') == 'elim' %}
+{% set unit_word = 'metabolites' if results.get('entry_counting') else 'leaves' %}
+{% if elim %}
+<p class="muted-log">
+    Scored with elim (Alexa et al., 2006, as in topGO): classes are scored from the most specific up, and a class
+    with p &le; {{ scoring_info.cutoff }} has its {{ unit_word }} removed from all its ancestors before they are scored.
+    elim p-values are not corrected for multiple testing, as each depends on the results of the class's descendants.
+</p>
+{% elif scoring_requested == 'elim' and has_weights %}
+<p class="muted-log">Scored with the classic test: elim is not available for weighted study sets.</p>
+{% endif %}
 {% if correction %}
 <p class="muted-log">
-    {% if correction.method == 'none' %}
+    {% if elim %}
+    {% elif correction.method == 'none' %}
     No p-value correction was applied.
     {% else %}
     p-values were corrected with {{ method_labels.get(correction.method, correction.method) }} over
@@ -198,8 +211,13 @@
         <tr>
             <th>Class</th>
             <th>Hierarchy</th>
+            {% if elim %}
+            <th>elim p-value</th>
+            <th>Classic p-value</th>
+            {% else %}
             <th>Raw p-value</th>
             <th>Corr. p-value</th>
+            {% endif %}
         </tr>
     </thead>
     <tbody>
@@ -209,7 +227,9 @@
             <td>{{ item.get('hierarchy', '') }}</td>
             <td>{{ "%.4e"|format(item.p_value) }}</td>
             <td>
-                {% if item.get('p_value_corrected') is not none %}
+                {% if elim %}
+                    {{ "%.4e"|format(item.p_value_classic) }}
+                {% elif item.get('p_value_corrected') is not none %}
                     {{ "%.4e"|format(item.p_value_corrected) }}
                 {% else %}
                     N/A
@@ -350,6 +370,9 @@ function downloadResultsCsv(e) {
     csv += {{ ('# Background: ' ~ background_info.label ~ ((' (' ~ background_info.n_leaves ~ ' leaves)') if background_info.n_leaves else '')) | tojson }} + '\n';
     {% endif %}
     {% endif %}
+    {% if elim %}
+    csv += {{ ('# Scoring: elim (cutoff ' ~ scoring_info.cutoff ~ '), p-values not corrected') | tojson }} + '\n';
+    {% endif %}
     {% if correction %}
     csv += {{ ('# Correction method: ' ~ method_labels.get(correction.method, correction.method)) | tojson }} + '\n';
     {% if correction.method != 'none' %}
@@ -358,6 +381,18 @@ function downloadResultsCsv(e) {
     csv += {{ ('# Tests in correction: ' ~ n_test_parts | join(', ')) | tojson }} + '\n';
     {% endif %}
     {% endif %}
+    {% if elim %}
+    csv += 'Name,ChEBI ID,Hierarchy,elim p-value,Classic p-value,Removed study {{ unit_word }},Removed background {{ unit_word }},Shown in graph\n';
+    {% for item in (results.get('all_tested_results') or results.enrichment_results).values() %}
+    csv += csvField({{ (item.get('name') or item.class) | tojson }}) + ',' +
+        csvField({{ (item.get('chebi_id') or '') | tojson }}) + ',' +
+        csvField({{ (item.get('hierarchy') or '') | tojson }}) + ',' +
+        '{{ "%.4e"|format(item.p_value) }},' +
+        '{{ "%.4e"|format(item.p_value_classic) }},' +
+        '{{ item.get("n_ss_eliminated", 0) }},{{ item.get("n_bg_eliminated", 0) }},' +
+        '{{ "yes" if item.get("shown_in_graph") else "no" }}\n';
+    {% endfor %}
+    {% else %}
     csv += 'Name,ChEBI ID,Hierarchy,Raw p-value,Corrected p-value,Shown in graph\n';
 
     {% for item in (results.get('all_tested_results') or results.enrichment_results).values() %}
@@ -368,6 +403,7 @@ function downloadResultsCsv(e) {
         '{% if item.get("p_value_corrected") is not none %}{{ "%.4e"|format(item.p_value_corrected) }}{% else %}N/A{% endif %},' +
         '{{ "yes" if item.get("shown_in_graph") else "no" }}\n';
     {% endfor %}
+    {% endif %}
 
     // Create download
     const blob = new Blob([csv], { type: 'text/csv' });
