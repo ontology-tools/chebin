@@ -118,17 +118,21 @@ class _MembershipIndex:
         for leaves in sets:
             self.by_leaf[min(leaves)].append(leaves)
 
-    def count(self, members: set[str]) -> int:
+    def within(self, members: set[str]) -> set[LeafSet]:
+        """The metabolites whose leaves all lie within members."""
         if len(members) < len(self.by_leaf):
             keys = (leaf for leaf in members if leaf in self.by_leaf)
         else:
             keys = (leaf for leaf in self.by_leaf if leaf in members)
-        return sum(
-            1
+        return {
+            leaves
             for key in keys
             for leaves in self.by_leaf[key]
             if len(leaves) == 1 or leaves <= members
-        )
+        }
+
+    def count(self, members: set[str]) -> int:
+        return len(self.within(members))
 
 
 def entry_enrichment_values(
@@ -251,6 +255,22 @@ class EntryCounting:
             class_to_leaf_map,
             roles_to_leaves_map,
         )
+
+    def units_under(self, class_to_leaf_map, roles_to_leaves_map):
+        """``units_under`` for elim scoring: the metabolites under a class or role.
+
+        elim removes the metabolites under a significant class from its
+        ancestors (see chebin.calculations.elim_scoring).
+        """
+        study_index = _MembershipIndex(set(self.study))
+        background_index = _MembershipIndex(self.background)
+
+        def units_under(iri, hierarchy):
+            source = roles_to_leaves_map if hierarchy == "role" else class_to_leaf_map
+            members = set(source.get(iri, []))
+            return study_index.within(members), background_index.within(members)
+
+        return units_under
 
     def summary(self) -> dict:
         """What the results report about the count (``results["entry_counting"]``)."""

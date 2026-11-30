@@ -181,3 +181,67 @@ def test_metabolite_count_on_real_data(tmp_path):
         if r.get("chebi_id") == "CHEBI:18133"
     )
     assert (hexose["n_ss_annotated"], hexose["n_bg_annotated"]) == (1, 2)
+
+
+def test_elim_removes_metabolites_from_ancestors(tmp_path):
+    from chebin.calculations.elim_scoring import elim_rescore
+
+    path = _background(
+        tmp_path,
+        {
+            "glucose": {"status": "ok", "leaves": [L1, L2]},
+            "x3": {"status": "ok", "leaves": [L3]},
+            "x4": {"status": "ok", "leaves": [L4]},
+            "x5": {"status": "ok", "leaves": [L5]},
+        },
+    )
+    counting = EntryCounting(
+        [[C2], [L3]],
+        path,
+        CLASS_TO_LEAVES,
+        ALL_LEAVES,
+        expand_background=True,
+    )
+    results = counting.enrichment("structural", [C1, C2], [], CLASS_TO_LEAVES, {})
+    # cutoff 1: every class counts as significant, so glucose (C2) is removed
+    # from hexose (C1) as one metabolite, from C1 and from the totals.
+    elim_rescore(
+        results,
+        {C2: [C1]},
+        counting.units_under(CLASS_TO_LEAVES, {}),
+        cutoff=1.0,
+    )
+    hexose = results[C1]
+    assert (hexose["n_ss_eliminated"], hexose["n_bg_eliminated"]) == (1, 1)
+    assert (hexose["n_ss_annotated"], hexose["n_ss_leaves"]) == (1, 1)
+    assert (hexose["n_bg_annotated"], hexose["n_bg_leaves"]) == (1, 3)
+    assert results[C2]["n_ss_eliminated"] == 0
+
+
+@needs_data
+def test_metabolite_count_with_elim_on_real_data(tmp_path):
+    from chebin.calculations.user_background import build_user_background
+    from chebin.preparing_data.wikidata.narrow_background_fishers import (
+        run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy,
+    )
+
+    background = tmp_path / "own.json"
+    build_user_background(
+        ["CHEBI:17234", "CHEBI:16236", "CHEBI:15377", "CHEBI:4167"],
+        out_path=background,
+        use_api=False,
+    )
+    with contextlib.redirect_stdout(io.StringIO()):
+        results, *_ = (
+            run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
+                ["CHEBI:17234", ["CHEBI:16236"]],
+                narrow_background_leaves_json=str(background),
+                count="entries",
+                scoring="elim",
+            )
+        )
+    assert results["scoring"]["method"] == "elim"
+    assert results["correction"]["method"] == "none"
+    for r in results["all_tested_results"].values():
+        assert r["scoring"] == "elim"
+        assert r["counted"] == "metabolites"

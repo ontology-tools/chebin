@@ -26,7 +26,14 @@ from chebin.calculations.fishers_calculations import (
     normalize_id,
     package_results,
     print_enrichment_results,
+    score_enrichment,
     write_enrichment_csv,
+)
+from chebin.calculations.elim_scoring import (
+    DEFAULT_SCORING,
+    correction_for_scoring,
+    default_p_value_threshold,
+    leaf_units_under,
 )
 from chebin.calculations.entry_counting import EntryCounting, check_count_mode
 from chebin.calculations.log_utils import describe
@@ -470,6 +477,36 @@ def get_enrichment_values_narrow(
     return results
 
 
+def narrow_leaf_units_under(
+    narrow_leaves_json,
+    studyset_leaves,
+    class_to_leaf_map,
+    roles_to_leaves_map,
+    leaves_to_expand_background,
+    expand_background=True,
+):
+    """units_under for elim on a narrow background, counting leaves.
+
+    The background leaves under a class are the narrow (and expanded) leaves,
+    as in count_narrow_leaves_for_class / count_narrow_leaves_for_role.
+    """
+    with open(narrow_leaves_json, encoding="utf-8") as f:
+        narrow_leaves = set(json.load(f).get("narrow_leaves", []))
+    if expand_background and leaves_to_expand_background:
+        narrow_leaves.update(leaves_to_expand_background)
+    return leaf_units_under(
+        studyset_leaves,
+        structure_background=lambda iri: (
+            set(class_to_leaf_map.get(iri, [])) & narrow_leaves
+        ),
+        role_background=lambda iri: (
+            set(roles_to_leaves_map.get(iri, [])) & narrow_leaves
+        ),
+        class_to_leaf_map=class_to_leaf_map,
+        roles_to_leaves_map=roles_to_leaves_map,
+    )
+
+
 def _prepare_study_set(
     studyset_list,
     count,
@@ -510,7 +547,7 @@ def run_narrow_background_enrichment_analysis(
     linear_branch_prune=False,
     n=2,
     high_p_value_prune=False,
-    p_value_threshold=0.05,
+    p_value_threshold=None,
     zero_degree_prune=False,
     classification="structural",
     narrow_background_leaves_json=None,
@@ -518,6 +555,7 @@ def run_narrow_background_enrichment_analysis(
     print_results=False,
     csv_output_path=None,
     count="leaves",
+    scoring=DEFAULT_SCORING,
 ):
     """
     Run enrichment analysis restricted to a narrow (e.g. species-specific) background.
@@ -535,7 +573,8 @@ def run_narrow_background_enrichment_analysis(
         linear_branch_prune: Apply linear branch pruning before enrichment (bool).
         n: Keep every n-th node in linear branches (int, default 2). Only used if linear_branch_prune is True.
         high_p_value_prune: Apply high p-value pruning after enrichment (bool).
-        p_value_threshold: Threshold for high p-value pruning (float, default 0.05). Only used if high_p_value_prune is True.
+        p_value_threshold: Threshold for high p-value pruning (float; default 0.05,
+            or 0.01 with elim scoring). Only used if high_p_value_prune is True.
         zero_degree_prune: Apply zero-degree pruning after enrichment, removing nodes with no connections (bool).
         classification: Classification type for enrichment analysis ("structural", "functional", or "full").
         narrow_background_leaves_json: Path to a narrow-background leaves JSON file
@@ -551,6 +590,9 @@ def run_narrow_background_enrichment_analysis(
             own background, see chebin.calculations.entry_counting). With
             "entries", each element of studyset_list is one metabolite: a ChEBI
             ID, or a list of the IDs one structure was linked to.
+        scoring: "classic" (default) or "elim" (topology-aware, see
+            chebin.calculations.elim_scoring); elim removes leaves, or
+            metabolites when counting metabolites.
 
     Returns:
         tuple: (results_dict, pruned_graph, leaves_to_expand_background, parents_to_expand_background)
@@ -561,6 +603,7 @@ def run_narrow_background_enrichment_analysis(
     narrow_background_leaves_json = resolve_narrow_background_leaves_json(
         narrow_background_leaves_json,
     )
+    p_value_threshold = default_p_value_threshold(scoring, p_value_threshold)
 
     pruning_before_enrichment = root_children_prune or linear_branch_prune
 
@@ -691,13 +734,33 @@ def run_narrow_background_enrichment_analysis(
             expand_background=expand_background,
         )
 
+    if scoring == "elim":
+        units_under = (
+            entry_counting.units_under(class_to_leaf_map, roles_to_leaves_map)
+            if entry_counting is not None
+            else narrow_leaf_units_under(
+                narrow_background_leaves_json,
+                studyset_leaves,
+                class_to_leaf_map,
+                roles_to_leaves_map,
+                leaves_to_expand_background,
+                expand_background,
+            )
+        )
+        enrichment_results = score_enrichment(
+            enrichment_results,
+            scoring,
+            parent_map_file,
+            units_under,
+        )
+
     # print("Enrichment results:")
     # print_enrichment_results(enrichment_results)
 
     # Corrected once, over every tested class, before any p-value pruning.
-    correction_method = correction_method_from_flags(
-        bonferroni_correct,
-        benjamini_hochberg_correct,
+    correction_method = correction_for_scoring(
+        scoring,
+        correction_method_from_flags(bonferroni_correct, benjamini_hochberg_correct),
     )
     print(f"Applying p-value correction: {correction_method}")
     enrichment_results, correction_summary = apply_correction(
@@ -830,7 +893,7 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
     studyset_list,
     levels=2,  # for root children pruner
     n=0,  # for linear branch pruner (0 = remove all intermediate nodes)
-    p_value_threshold=0.05,
+    p_value_threshold=None,
     correction_method=DEFAULT_CORRECTION_METHOD,
     classification="structural",
     narrow_background_leaves_json=None,
@@ -838,6 +901,7 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
     print_results=False,
     csv_output_path=None,
     count="leaves",
+    scoring=DEFAULT_SCORING,
 ):
     """
     Run enrichment analysis with a narrow background and the Plain Enrichment Pruning Strategy.
@@ -849,9 +913,11 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
         studyset_list: List of ChEBI class IDs (IRIs) to analyse.
         levels: Number of levels to prune from root (int, default 2). Only used for Root Children Pruner.
         n: Keep every n-th node in linear branches (int, default 0). Only used for Linear Branch Collapser Pruner.
-        p_value_threshold: Threshold for high p-value pruning (float, default 0.05). Only used for High P-Value Branch Pruner.
+        p_value_threshold: Threshold for high p-value pruning (float; default 0.05,
+            or 0.01 with elim scoring). Only used for High P-Value Branch Pruner.
         correction_method: "benjamini_hochberg" (default), "bonferroni" or "none".
             Applied once, separately to structure and role classes, before pruning.
+            Ignored with elim scoring, whose p-values are not corrected.
         classification: Classification type for enrichment analysis ("structural", "functional", or "full").
         narrow_background_leaves_json: Path to a narrow-background leaves JSON file
             (e.g. data/human_entities_leaves.json, data/arabidopsis_thaliana_leaves.json,
@@ -866,6 +932,9 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
             own background, see chebin.calculations.entry_counting). With
             "entries", each element of studyset_list is one metabolite: a ChEBI
             ID, or a list of the IDs one structure was linked to.
+        scoring: "classic" (default) or "elim" (topology-aware, see
+            chebin.calculations.elim_scoring); elim removes leaves, or
+            metabolites when counting metabolites.
 
     Returns:
         tuple: (results_dict, graph, leaves_to_expand_background, parents_to_expand_background)
@@ -877,6 +946,7 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
     narrow_background_leaves_json = resolve_narrow_background_leaves_json(
         narrow_background_leaves_json,
     )
+    p_value_threshold = default_p_value_threshold(scoring, p_value_threshold)
 
     # Files
     (
@@ -959,6 +1029,26 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
             expand_background=expand_background,
         )
 
+    if scoring == "elim":
+        units_under = (
+            entry_counting.units_under(class_to_leaf_map, roles_to_leaves_map)
+            if entry_counting is not None
+            else narrow_leaf_units_under(
+                narrow_background_leaves_json,
+                studyset_leaves,
+                class_to_leaf_map,
+                roles_to_leaves_map,
+                leaves_to_expand_background,
+                expand_background,
+            )
+        )
+        enrichment_results = score_enrichment(
+            enrichment_results,
+            scoring,
+            parent_map_file,
+            units_under,
+        )
+
     # print("Enrichment results:")
     # print_enrichment_results(enrichment_results)
 
@@ -966,7 +1056,7 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
     # below only hides nodes; it never recomputes the correction.
     enrichment_results, correction_summary = apply_correction(
         enrichment_results,
-        correction_method,
+        correction_for_scoring(scoring, correction_method),
     )
     # print("Enrichment results after Benjamini-Hochberg correction:")
     # print_enrichment_results(enrichment_results)
