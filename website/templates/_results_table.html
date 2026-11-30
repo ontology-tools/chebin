@@ -243,6 +243,26 @@
 </div>
 
 <h3 class="grey mt-4"> Processing Summary </h3>
+{% set study_rows = (entry_summary or {}).get('study_set') or [] %}
+{% if study_rows %}
+{% set n_study_leaves = results.study_set | default([]) | length %}
+{% set several = study_rows | selectattr('n_leaves', 'gt', 1) | list %}
+<div class="muted-log" id="study-set-breakdown">
+    <p class="mb-1"><strong>Study set:</strong> {{ study_rows | length }} entr{{ 'y' if study_rows | length == 1 else 'ies' }} linked to {{ n_study_leaves }} lea{{ 'f' if n_study_leaves == 1 else 'ves' }}{% if several %}.
+        A class (or a structure linked to several ChEBI entries) counts as all of its leaves:{% else %}, one each.{% endif %}</p>
+    {% if several %}
+    <ul style="margin-left: 20px;">
+    {% for row in several %}
+        <li>{% if row.entry %}{{ row.entry }} &rarr; {% for curie, name in row.linked_to %}{{ name ~ ' (' ~ curie ~ ')' if name else curie }}{{ ', ' if not loop.last }}{% endfor %}{% else %}{{ row.name ~ ' (' ~ row.input ~ ')' if row.name else row.input }}{% endif %}:
+            {{ row.n_leaves }} leaves ({{ (100 * row.share) | round | int }}%)</li>
+    {% endfor %}
+    </ul>
+    {% set n_single = study_rows | length - several | length %}
+    {% if n_single == 1 %}<p class="mb-1">The other entry is linked to one leaf.</p>
+    {% elif n_single %}<p class="mb-1">The other {{ n_single }} entries are linked to one leaf each.</p>{% endif %}
+    {% endif %}
+</div>
+{% endif %}
 <p class="muted-log"><strong>Analysed leaves:</strong> {{ results.study_set | default([]) | join(', ') }}</p>
 <p class="muted-log"><strong>Removed nodes through pruning:</strong> {{ results.removed_nodes | default([]) | join(', ') }}</p>
 {% if background != 'full' %}
@@ -355,6 +375,9 @@ function downloadResultsCsv(e) {
     // The method and the number of tests are the same for every class in a
     // hierarchy, so they go once at the top rather than in every row.
     let csv = '';
+    {% for line in (entry_summary or {}).get('study_set_csv_lines') or [] %}
+    csv += {{ line | tojson }} + '\n';
+    {% endfor %}
     {% if background_info %}
     {% if background_info.lotus %}
     {% set lt = background_info.lotus %}

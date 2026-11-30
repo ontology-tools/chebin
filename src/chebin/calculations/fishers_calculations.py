@@ -16,7 +16,10 @@ from chebin.calculations.elim_scoring import (
     elim_rescore,
     leaf_units_under,
 )
-from chebin.calculations.input_report import report_inputs
+from chebin.calculations.input_report import (
+    report_inputs,
+    study_set_header_lines,
+)
 from chebin.calculations.log_utils import describe
 from chebin.calculations.multiple_test_corrections import (
     CORRECTION_METHOD_LABELS,
@@ -535,11 +538,17 @@ def correction_header_lines(enrichment_results: dict) -> list[str]:
     return lines
 
 
-def write_enrichment_csv(enrichment_results: dict, csv_path: str) -> None:
+def write_enrichment_csv(
+    enrichment_results: dict,
+    csv_path: str,
+    header_lines: list[str] | None = None,
+) -> None:
     """Write results to CSV; pass results["all_tested_results"] to include hidden classes.
 
-    The file starts with "# " lines giving the correction method and the number
-    of tests per hierarchy (see `correction_header_lines`), followed by one row
+    The file starts with "# " lines: ``header_lines`` (the run_* functions pass
+    the study set's, see input_report.study_set_header_lines), then the
+    correction method and the number of tests per hierarchy (see
+    `correction_header_lines`), followed by one row
     per class with its name, ChEBI ID, hierarchy, raw and corrected p-value and
     whether it is shown in the graph. Read it with
     `pandas.read_csv(path, comment="#")`.
@@ -548,7 +557,11 @@ def write_enrichment_csv(enrichment_results: dict, csv_path: str) -> None:
     columns = [col for col in CSV_COLUMNS if col in df.columns]
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         f.writelines(
-            line + "\n" for line in correction_header_lines(enrichment_results)
+            line + "\n"
+            for line in [
+                *(header_lines or []),
+                *correction_header_lines(enrichment_results),
+            ]
         )
         df[columns].to_csv(f, index=False)
 
@@ -865,7 +878,11 @@ def run_enrichment_analysis(
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["all_tested_results"], csv_output_path)
+        write_enrichment_csv(
+            results["all_tested_results"],
+            csv_output_path,
+            study_set_header_lines(results),
+        )
     return results, pruned_G
 
 
@@ -1131,7 +1148,11 @@ def run_enrichment_analysis_plain_enrich_pruning_strategy(
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["all_tested_results"], csv_output_path)
+        write_enrichment_csv(
+            results["all_tested_results"],
+            csv_output_path,
+            study_set_header_lines(results),
+        )
 
     return results, G
 

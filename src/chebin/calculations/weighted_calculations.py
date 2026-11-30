@@ -37,7 +37,10 @@ from chebin.calculations.multiple_test_corrections import (
     apply_correction,
     correction_method_from_flags,
 )
-from chebin.calculations.input_report import report_inputs
+from chebin.calculations.input_report import (
+    report_inputs,
+    study_set_header_lines,
+)
 from chebin.calculations.predicted_parents import over_study_set_limit
 from chebin.calculations.pre_fishers_calculations import (
     count_removed_classes_for_class,
@@ -1173,7 +1176,11 @@ def run_weighted_enrichment_analysis(
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["all_tested_results"], csv_output_path)
+        write_enrichment_csv(
+            results["all_tested_results"],
+            csv_output_path,
+            study_set_header_lines(results),
+        )
 
     return results, pruned_G
 
@@ -1416,7 +1423,11 @@ def run_weighted_enrichment_analysis_plain_enrich_pruning_strategy(
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["all_tested_results"], csv_output_path)
+        write_enrichment_csv(
+            results["all_tested_results"],
+            csv_output_path,
+            study_set_header_lines(results),
+        )
 
     return results, G
 
@@ -1669,7 +1680,11 @@ def run_weighted_narrow_background_enrichment_analysis(
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["all_tested_results"], csv_output_path)
+        write_enrichment_csv(
+            results["all_tested_results"],
+            csv_output_path,
+            study_set_header_lines(results),
+        )
 
     return results, pruned_G, leaves_to_expand_background, parents_to_expand_background
 
@@ -1924,7 +1939,11 @@ def run_weighted_narrow_background_enrichment_analysis_plain_enrich_pruning_stra
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["all_tested_results"], csv_output_path)
+        write_enrichment_csv(
+            results["all_tested_results"],
+            csv_output_path,
+            study_set_header_lines(results),
+        )
 
     return results, G, leaves_to_expand_background, parents_to_expand_background
 

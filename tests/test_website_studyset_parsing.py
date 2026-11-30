@@ -253,13 +253,15 @@ def test_entry_summary_counts_rejected_and_unlinked_entries(website_app):
         {"entry": "CCO", "ids": ["CHEBI_16236", "CHEBI_35222"]},  # one ID linked
     ]
     results = {"unlinked_inputs": [{"input": "CHEBI:35222"}]}
-    assert website_app.summarise_entries(submitted, results) == {
+    summary = website_app.summarise_entries(submitted, results)
+    expected = {
         "submitted": 4,
         "analysed": 2,
         "not_analysed": 2,
         "via_predicted_parents": 0,
         "via_stereoisomers": 0,
     }
+    assert {key: summary[key] for key in expected} == expected
 
 
 def test_entry_summary_counts_predicted_parent_links(website_app):
@@ -273,3 +275,40 @@ def test_entry_summary_counts_predicted_parent_links(website_app):
     summary = website_app.summarise_entries(submitted, results)
     assert summary["analysed"] == 2
     assert summary["via_predicted_parents"] == 1
+
+
+def test_study_set_breakdown_is_per_entry(website_app):
+    # A structure linked to two stereoisomer leaves is one entry with 2 leaves.
+    submitted = [
+        {"entry": "CHEBI:17234", "ids": ["CHEBI_17234"]},
+        {"entry": "OC1C(O)", "ids": ["CHEBI_1", "CHEBI_2"]},
+    ]
+    results = {
+        "study_set": ["l1", "l2", "l3", "l4", "l5"],
+        "study_set_inputs": [
+            {
+                "input": "CHEBI:17234",
+                "name": "glucose",
+                "leaves": ["CHEBI:3", "CHEBI:4", "CHEBI:5"],
+            },
+            {"input": "CHEBI:1", "name": "a", "leaves": ["CHEBI:1"]},
+            {"input": "CHEBI:2", "name": "b", "leaves": ["CHEBI:2"]},
+        ],
+    }
+    summary = website_app.summarise_entries(submitted, results)
+    glucose, structure = summary["study_set"]
+    assert (glucose["entry"], glucose["input"], glucose["n_leaves"]) == (
+        None,
+        "CHEBI:17234",
+        3,
+    )
+    assert structure["entry"] == "OC1C(O)"
+    assert structure["linked_to"] == [("CHEBI:1", "a"), ("CHEBI:2", "b")]
+    assert structure["n_leaves"] == 2
+    assert summary["study_set_csv_lines"] == [
+        "# Study set: 2 inputs linked to 5 leaves",
+        (
+            "# Inputs linked to several leaves: glucose (CHEBI:17234) 3; "
+            "OC1C(O) -> a (CHEBI:1), b (CHEBI:2) 2"
+        ),
+    ]

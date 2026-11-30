@@ -10,6 +10,12 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The results report how many leaves each study-set input was linked to:
+  `study_set_inputs` in the results (with `leaves`, `n_leaves` and `share`, the
+  input's part of all study-set leaves), the first lines of the CSV ("# Study
+  set: 14 inputs linked to 32 leaves" and the inputs linked to several leaves),
+  and "Study set" in the website's Processing Summary, per entry as typed.
+
 - elim scoring (Alexa et al. 2006, the `elim` algorithm of topGO), chosen with
   `scoring="elim"` on the unweighted `run_*` functions and as "Scoring" on the
   website. Classes are scored from the most specific up; a class with p <= 0.01
@@ -21,20 +27,24 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   elim each class also has `p_value_classic`, `n_ss_eliminated` and
   `n_bg_eliminated`, which are added to the CSV. Not available for weighted
   study sets.
+
 - Every `run_*` function now also returns `all_tested_results`, with every
   tested class including those hidden by pruning (each with `shown_in_graph`),
   and `correction`, with the correction method and the number of tests per
   hierarchy.
+
 - The CSV export (website download and `csv_output_path`) contains every tested
   class with the columns `name`, `chebi_id`, `hierarchy`, `p_value`,
   `p_value_corrected` and `shown_in_graph`, and starts with `#` lines giving the
   correction method and the number of tests per hierarchy, so it records exactly
   what was corrected for. The name column now holds the name only, since the ID
   has its own column; read the file with `pandas.read_csv(path, comment="#")`.
+
 - Results are sorted: structure classes first, then roles, each with the lowest
   p-value first. This applies to the results table (which now also has a
   Hierarchy column), both CSV exports and the `enrichment_results` and
   `all_tested_results` dicts.
+
 - Every analysis reports how many inputs were submitted, linked and not linked
   (`input_summary`), and why each unlinked input was left out
   (`unlinked_inputs`): a role ID, an ID not found in ChEBI, an old ID ChEBI has
@@ -46,11 +56,14 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   inputs with their reasons. Structures without a ChEBI entry are now also named
   in the "Not everything you submitted was analysed" box, not only at the bottom
   of the page.
+
 - `create_all_files` writes `chebi_replaced_by_map.json`, mapping old ChEBI IDs
   to their replacements. Data folders without it still work; old IDs are then
   reported as not found.
+
 - The results page states the correction method and how many structure and role
   classes it was applied over.
+
 - The plain enrichment strategy functions take `correction_method`
   (`"benjamini_hochberg"`, the default, `"bonferroni"` or `"none"`).
 

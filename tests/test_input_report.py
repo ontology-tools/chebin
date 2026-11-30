@@ -224,3 +224,51 @@ def test_replaced_by_map_is_read_from_the_owl(tmp_path):
         map_replaced_classes(str(owl), str(out))
     # Only deprecated classes with a replacement are mapped.
     assert json.loads(out.read_text()) == {"CHEBI_1000": "CHEBI_16713"}
+
+
+def test_input_breakdown_and_csv_lines():
+    from chebin.calculations.input_report import input_breakdown, study_set_header_lines
+
+    iri = "http://purl.obolibrary.org/obo/CHEBI_"
+    rows = input_breakdown(
+        [
+            {"input": "CHEBI:15422", "name": "ATP", "leaves": {f"{iri}15422"}},
+            {
+                "input": "CHEBI:17234",
+                "name": "glucose",
+                "leaves": {f"{iri}{i}" for i in range(1, 4)},
+            },
+        ],
+        4,
+    )
+    assert [row["input"] for row in rows] == ["CHEBI:17234", "CHEBI:15422"]
+    assert rows[0]["leaves"] == ["CHEBI:1", "CHEBI:2", "CHEBI:3"]
+    assert rows[0]["n_leaves"] == 3
+    assert rows[0]["share"] == 0.75
+    lines = study_set_header_lines(
+        {"study_set_inputs": rows, "study_set": ["a", "b", "c", "d"]},
+    )
+    assert lines == [
+        "# Study set: 2 inputs linked to 4 leaves",
+        "# Inputs linked to several leaves: glucose (CHEBI:17234) 3",
+    ]
+
+
+@needs_data
+def test_run_reports_the_leaves_per_input(tmp_path):
+    from chebin.calculations.fishers_calculations import run_enrichment_analysis
+
+    csv_path = tmp_path / "results.csv"
+    results, _ = _quiet(
+        run_enrichment_analysis,
+        [GLUCOSE, "CHEBI:15422"],
+        csv_output_path=str(csv_path),
+    )
+    glucose, atp = results["study_set_inputs"]
+    assert (glucose["input"], glucose["n_leaves"]) == (GLUCOSE, 17)
+    assert "CHEBI:4167" in glucose["leaves"]  # D-glucose
+    assert (atp["input"], atp["n_leaves"]) == ("CHEBI:15422", 1)
+    assert csv_path.read_text().startswith(
+        "# Study set: 2 inputs linked to 18 leaves\n"
+        "# Inputs linked to several leaves: glucose (CHEBI:17234) 17\n",
+    )

@@ -203,3 +203,22 @@ def test_elim_falls_back_to_classic_with_weights(client):
     assert "elim is not available for weighted study sets" in html
     assert "disabled" in _tag(html, "scoring_elim")
     assert "checked" in _tag(html, "scoring_classic")
+
+
+@needs_data
+def test_study_set_breakdown_and_a_class_over_the_leaf_limit(client):
+    # glucose (17 leaves), ATP (a leaf) and phosphate (over 8,000 leaves).
+    response = _post(
+        client,
+        "/submission",
+        {"study_set": "CHEBI:17234\nCHEBI:15422\nCHEBI:26020", **FORM},
+    )
+    html = response.get_data(as_text=True)
+    assert "<strong>Study set:</strong> 2 entries linked to 18 leaves" in html
+    assert "glucose (CHEBI:17234):" in html
+    assert "17 leaves (94%)" in html
+    assert "The other entry is linked to one leaf." in html
+    assert '"# Study set: 2 inputs linked to 18 leaves"' in html  # CSV download
+    # Phosphate is left out by the study-set leaf limit, with its leaf count.
+    assert "1 of 3 entries were left out" in html
+    assert "more than the 50 allowed for one input" in html

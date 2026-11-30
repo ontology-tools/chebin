@@ -35,6 +35,7 @@ from chebin.calculations.fishers_calculations import (
     run_enrichment_analysis,
     run_enrichment_analysis_plain_enrich_pruning_strategy,
 )
+from chebin.calculations.input_report import input_breakdown, study_set_header_lines
 from chebin.calculations.multiple_test_corrections import correction_method_from_flags
 from chebin.calculations.predicted_parents import (
     LEAF_EXPANSION_LIMIT,
@@ -770,6 +771,45 @@ def parse_studyset(studyset: str):
     return studyset_list, weights_dict, diagnostics()
 
 
+def study_set_breakdown(submitted_entries, results):
+    """How many of the study set's leaves each submitted entry was linked to.
+
+    Per entry as typed, so a structure linked to several ChEBI IDs (its
+    stereoisomers or predicted parents) is one entry. Returns "study_set" (rows
+    from input_breakdown, the most leaves first) and "study_set_csv_lines" (the
+    "# " lines for the CSV download).
+    """
+    rows_by_id = {row["input"]: row for row in results.get("study_set_inputs", [])}
+    entries = []
+    for item in submitted_entries:
+        rows = [
+            rows_by_id[curie]
+            for curie in dict.fromkeys(to_chebi_curie(cid) for cid in item["ids"])
+            if curie in rows_by_id
+        ]
+        if not rows:
+            continue
+        typed_id = to_chebi_curie(item["entry"])
+        if len(rows) == 1 and rows[0]["input"] == typed_id:
+            entries.append({**rows[0], "entry": None})
+        else:
+            entries.append(
+                {
+                    "entry": item["entry"],
+                    "linked_to": [(row["input"], row["name"]) for row in rows],
+                    "leaves": set().union(*(row["leaves"] for row in rows)),
+                },
+            )
+    breakdown = {
+        "study_set_inputs": input_breakdown(entries, len(results.get("study_set", []))),
+        "study_set": results.get("study_set", []),
+    }
+    return {
+        "study_set": breakdown["study_set_inputs"],
+        "study_set_csv_lines": study_set_header_lines(breakdown),
+    }
+
+
 def summarise_entries(submitted_entries, results):
     """Count the submitted entries that were and weren't analysed.
 
@@ -788,6 +828,8 @@ def summarise_entries(submitted_entries, results):
     return {
         "submitted": len(unique),
         "analysed": len(analysed),
+        # The analysed entries with how many leaves each was linked to.
+        **study_set_breakdown(unique.values(), results),
         "not_analysed": len(unique) - len(analysed),
         # Structures without a ChEBI entry of their own, analysed through the
         # parent classes Chebifier predicted for them.

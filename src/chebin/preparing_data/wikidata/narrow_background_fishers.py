@@ -37,7 +37,10 @@ from chebin.calculations.elim_scoring import (
 )
 from chebin.calculations.entry_counting import EntryCounting, check_count_mode
 from chebin.calculations.log_utils import describe
-from chebin.calculations.input_report import report_inputs
+from chebin.calculations.input_report import (
+    report_inputs,
+    study_set_header_lines,
+)
 from chebin.calculations.pre_fishers_calculations import get_studyset_roles
 from chebin.calculations.multiple_test_corrections import (
     DEFAULT_CORRECTION_METHOD,
@@ -852,7 +855,11 @@ def run_narrow_background_enrichment_analysis(
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["all_tested_results"], csv_output_path)
+        write_enrichment_csv(
+            results["all_tested_results"],
+            csv_output_path,
+            study_set_header_lines(results),
+        )
     return results, pruned_G, leaves_to_expand_background, parents_to_expand_background
 
 
@@ -1179,7 +1186,11 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
     if print_results:
         print_enrichment_results(results["enrichment_results"])
     if csv_output_path:
-        write_enrichment_csv(results["all_tested_results"], csv_output_path)
+        write_enrichment_csv(
+            results["all_tested_results"],
+            csv_output_path,
+            study_set_header_lines(results),
+        )
 
     return results, G, leaves_to_expand_background, parents_to_expand_background
 

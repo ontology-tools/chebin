@@ -356,13 +356,21 @@ Every `run_*` function returns a `results` dict with:
   `n_leaves`; see [Study Set](#study-set)), and, for a restricted background
   without expansion, an input outside the background. These inputs used to be
   dropped silently.
+- `study_set_inputs`: each linked input with the analysed leaves it was linked
+  to, the most leaves first, e.g.
+  `{"input": "CHEBI:17234", "name": "glucose", "leaves": ["CHEBI:4167", ...], "n_leaves": 17, "share": 0.94}`.
+  `share` is the input's part of all study-set leaves. A class counts as all of
+  its leaves in the test, so this shows how much each input weighs.
 
 The CSV written by `csv_output_path` (and downloaded from the website) contains
-every tested class. It starts with two lines giving the correction method and
-the number of tests per hierarchy, which are the same for every class in a
-hierarchy:
+every tested class. It starts with lines giving the study set (the number of
+inputs and leaves, and the inputs linked to several leaves), the correction
+method and the number of tests per hierarchy, which are the same for every class
+in a hierarchy:
 
 ```text
+# Study set: 14 inputs linked to 32 leaves
+# Inputs linked to several leaves: glucose (CHEBI:17234) 17
 # Correction method: Benjamini-Hochberg
 # Tests in correction: structure 234, role 180
 name,chebi_id,hierarchy,p_value,p_value_corrected,shown_in_graph
