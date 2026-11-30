@@ -26,6 +26,7 @@ from chebin.calculations.elim_scoring import (
 from chebin.calculations.fishers_calculations import (
     calculate_p_value,
     correction_header_lines,
+    standard_leaf_units_under,
 )
 
 B_LEAVES = {f"b{i}" for i in range(1, 5)}
@@ -207,3 +208,17 @@ def test_csv_header_states_elim():
     lines = correction_header_lines(results)
     assert lines[0] == "# Scoring: elim (cutoff 0.01), p-values not corrected"
     assert lines[1] == "# Correction method: None"
+
+
+def test_standard_units_leave_out_non_structural_role_leaves():
+    """On the standard background a role's background leaves are restricted to
+    the structural leaves, like a structure class's (atoms have roles too)."""
+    structural = {"b1", "c1"}
+    units_under = standard_leaf_units_under(
+        ["b1"],
+        {"B": ["b1", "atom1"]},
+        {"role_X": ["b1", "c1", "atom1"]},
+        structural,
+    )
+    assert units_under("role_X", "role") == ({"b1"}, {"b1", "c1"})
+    assert units_under("B", "structure") == ({"b1"}, {"b1"})

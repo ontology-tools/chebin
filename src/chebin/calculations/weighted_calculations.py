@@ -382,7 +382,7 @@ def _propagate_weights_to_leaves(
         class_to_leaf_map (dict): Mapping from each class to its leaf descendants
         removed_leaves_csv (str): Path to CSV file of all leaf classes
         structural_leaf_ids (set, optional): If provided, only leaves in this set
-                                             are included (filters out mislabeled leaves)
+                                             are included (leaves out atoms and groups)
 
     Returns:
         dict: weights_with_leaves, keyed by leaf IRI. Each leaf has the weight
@@ -414,7 +414,7 @@ def _propagate_weights_to_leaves(
         if cls in leaf_set:
             if structural_leaf_ids is not None and cls not in structural_leaf_ids:
                 print(
-                    f"Excluding class {cls}: not classified as 'structural' in ChEBI (likely a mislabeled leaf).",
+                    f"Excluding class {cls}: not a structural leaf (an atom or group, which ChEBI-N does not analyse).",
                 )
                 continue
             weights_with_leaves[cls] = weight
@@ -672,6 +672,7 @@ def get_weighted_enrichment_values(
                 class_to_leaf_map,
                 classification,
                 roles_to_leaves_map,
+                structural_leaf_ids,
             )
             results[role] = {
                 "class": id_to_name(role),

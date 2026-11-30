@@ -129,8 +129,8 @@ def normalize_id(raw_id: str) -> str:
 def get_leaves(studyset_list, leaves_csv, class_to_leaf_map, structural_leaf_ids=None):
     """Get leaf descendants for the input classes, or the class itself if it's already a leaf.
 
-    structural_leaf_ids: if given, leaves mislabeled with a Classification other
-    than 'structural' (a ChEBI ontology error) are excluded.
+    structural_leaf_ids: if given, leaves not classified as 'structural' (atoms
+    and groups, see get_structural_leaf_ids) are excluded.
     """
     studyset_leaves = set()
 
@@ -142,7 +142,7 @@ def get_leaves(studyset_list, leaves_csv, class_to_leaf_map, structural_leaf_ids
         if cls in all_leaf_ids:
             if structural_leaf_ids is not None and cls not in structural_leaf_ids:
                 print(
-                    f"Excluding class {cls}: not classified as 'structural' in ChEBI (likely a mislabeled leaf).",
+                    f"Excluding class {cls}: not a structural leaf (an atom or group, which ChEBI-N does not analyse).",
                 )
                 continue
             # add to list of studyset leaves
@@ -359,6 +359,7 @@ def get_enrichment_values(
                 class_to_leaf_map,
                 classification,
                 roles_to_leaves_map,
+                structural_leaf_ids,
             )
             n_ss_annotated = get_n_ss_annotated_for_roles(
                 studyset_leaves,
@@ -429,7 +430,9 @@ def standard_leaf_units_under(
         structure_background=lambda iri: (
             set(class_to_leaf_map.get(iri, [])) & structural_leaf_ids
         ),
-        role_background=lambda iri: set(roles_to_leaves_map.get(iri, [])),
+        role_background=lambda iri: (
+            set(roles_to_leaves_map.get(iri, [])) & structural_leaf_ids
+        ),
         class_to_leaf_map=class_to_leaf_map,
         roles_to_leaves_map=roles_to_leaves_map,
     )

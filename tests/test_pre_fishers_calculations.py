@@ -465,6 +465,27 @@ class TestCountRemovedClassesForRoles:
 
         assert n_leaves == 1
 
+    def test_restricted_to_structural_leaves(self):
+        """Atoms carry roles too, but are not in the background total, so a
+        role's background count leaves them out when structural_leaf_ids is
+        given (as structure classes do)."""
+        molecule = "http://purl.obolibrary.org/obo/CHEBI_10"
+        atom = "http://purl.obolibrary.org/obo/CHEBI_25805"  # oxygen atom
+        roles_to_leaves_map = {
+            "http://purl.obolibrary.org/obo/role_1": [molecule, atom],
+        }
+
+        leaves, n_leaves = count_removed_classes_for_roles(
+            "http://purl.obolibrary.org/obo/role_1",
+            {},
+            "full",
+            roles_to_leaves_map,
+            structural_leaf_ids={molecule},
+        )
+
+        assert leaves == {molecule}
+        assert n_leaves == 1
+
 
 class TestEdgeCasesAndIntegration:
     """Test edge cases and integration scenarios."""

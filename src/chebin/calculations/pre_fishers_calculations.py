@@ -20,10 +20,14 @@ _structural_leaf_ids_cache = {}
 
 def get_structural_leaf_ids(removed_classes_csv: str) -> set[str]:
     """
-    Return the set of leaf class IRIs correctly classified as 'structural'.
-    Leaves classified as 'functional' or 'neither' are ChEBI ontology labeling
-    mistakes (a genuine leaf class should only exist under structural), so they
-    are excluded everywhere a background/study leaf set is built.
+    Return the set of leaf class IRIs classified as 'structural'.
+
+    'structural' means under molecular entity or chemical substance. The other
+    leaves (Classification 'neither' or 'functional') are almost all under atom
+    or group, the two other branches of chemical entity, which ChEBI-N does not
+    analyse. They are left out of the study set, the background total, and the
+    background counts of both structure classes and roles on the standard
+    background.
     """
     if removed_classes_csv not in _structural_leaf_ids_cache:
         removed_classes = pd.read_csv(removed_classes_csv)
@@ -96,8 +100,7 @@ def count_removed_classes_for_class(
         class_to_all_roles_map: Maps classes to all roles (used for functional classification)
         roles_to_leaves_map: Maps role classes to their associated leaves
         structural_leaf_ids: If given, leaf descendants are restricted to this
-            set (the genuine 'structural'-classified leaves), excluding any
-            leaf classes mislabeled with another Classification in ChEBI
+            set (see get_structural_leaf_ids), leaving out atoms and groups
 
     Returns:
         Tuple of (leaves set, leaf count).
@@ -167,6 +170,7 @@ def count_removed_classes_for_roles(
     leaf_descendants_map: dict[str, list[str]],
     classification: str,
     roles_to_leaves_map: dict[str, list[str]],
+    structural_leaf_ids: set[str] | None = None,
 ) -> tuple[set[str], int]:
     """
     Count leaf classes associated with the given role IRI.
@@ -176,6 +180,10 @@ def count_removed_classes_for_roles(
         leaf_descendants_map: Unused (kept for API compatibility)
         classification: "functional" or "full"
         roles_to_leaves_map: Maps role classes to their associated leaves
+        structural_leaf_ids: If given, the role's leaves are restricted to this
+            set, as for structure classes. ChEBI gives roles to atoms too
+            (oxygen atom has role nutrient), and atoms are not in the
+            background total (see get_structural_leaf_ids).
 
     Returns:
         Tuple of (leaves set, leaf count).
@@ -186,6 +194,8 @@ def count_removed_classes_for_roles(
 
     leaves: set[str] = set()
     leaves.update(roles_to_leaves_map.get(class_iri, []))
+    if structural_leaf_ids is not None:
+        leaves &= structural_leaf_ids
 
     if not leaves:
         print(f"⚠️ Role {class_iri} has no associated leaves in roles_to_leaves_map.")

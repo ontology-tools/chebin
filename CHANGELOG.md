@@ -76,17 +76,28 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On the standard background, a role's background count now leaves out the
+  leaves that are not structural (atoms and groups), as structure classes and
+  the background total already did. ChEBI gives roles to atoms too (oxygen atom
+  has role nutrient), so roles such as nutrient, metabolite and some
+  pharmacological roles counted a few leaves that the total left out. Role
+  p-values change slightly. Restricted backgrounds were already consistent.
+
 - Changing how unmapped SMILES or InChI are handled under Settings on the graph
   page had no effect: the choice was sent but never read.
+
 - ChEBI IDs that yield no chemical structure to analyse (roles, IDs that don't
   exist, old IDs) were dropped without any message, so a run could silently
   analyse fewer inputs than were submitted. They are now reported.
+
 - The plain enrichment strategy ignored the chosen correction method and always
   applied Benjamini-Hochberg. It now uses the chosen method.
+
 - The plain enrichment strategy for the weighted, narrow-background and weighted
   narrow-background analyses now applies the linear-branch collapser in its
   loop, as the Fisher version and the documentation already did. It had been
   left disabled in those copies, so they showed more intermediate classes.
+
 - Role classes that none of the study-set compounds has are no longer tested.
   The candidate roles were taken from `class_to_all_roles_map.json`, which
   expanded each role to its more specific roles (descendants) instead of its
@@ -97,6 +108,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   map the role counts already came from. Raw p-values are unchanged; corrected
   role p-values become smaller. `create_class_to_all_roles_map` now expands
   roles to their ancestors too.
+
 - The website fell back to no correction when no method had been chosen;
   Benjamini-Hochberg is now the default everywhere.
 
