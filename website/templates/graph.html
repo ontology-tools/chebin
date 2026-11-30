@@ -90,13 +90,27 @@
 {% block body %}
 
 <div id="graph-pane">
+{% set dominant_inputs = ((entry_summary or {}).get('study_set') or []) | selectattr('dominant') | list %}
+{% if (entry_summary and entry_summary.not_analysed) or dominant_inputs %}
+<div id="graph-banners">
 {% if entry_summary and entry_summary.not_analysed %}
 {% set es = entry_summary %}
 <div id="not-analysed-banner" class="alert alert-warning alert-dismissible mb-0" role="alert">
     <strong>Not everything you submitted was analysed:</strong>
-    {{ es.not_analysed }} of {{ es.submitted }} entr{{ 'y was' if es.submitted == 1 else 'ies were' }} left out.
-    <a href="#table" class="alert-link" id="not-analysed-details">Details</a>
+    {{ es.not_analysed }} of {{ es.submitted }} entr{{ 'y' if es.submitted == 1 else 'ies' }} {{ 'was' if es.not_analysed == 1 else 'were' }} left out.
+    <a href="#table" class="alert-link banner-details" data-target="not-analysed">Details</a>
     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
+{% if dominant_inputs %}
+{% set n_study_leaves = results.study_set | default([]) | length %}
+<div id="dominant-input-banner" class="alert alert-warning alert-dismissible mb-0" role="alert">
+    <strong>{{ 'One input dominates' if dominant_inputs | length == 1 else dominant_inputs | length ~ ' inputs dominate' }} the study set:</strong>
+    {% for row in dominant_inputs %}{{ row.label }} makes up {{ row.n_leaves }} of {{ n_study_leaves }} study-set leaves ({{ (100 * row.share) | round | int }}%){{ '; ' if not loop.last else '.' }}{% endfor %}
+    <a href="#table" class="alert-link banner-details" data-target="study-set-breakdown">Details</a>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
 </div>
 {% endif %}
 <div class="graph-wrapper">
@@ -1331,18 +1345,23 @@
     #pruningModal .modal-dialog {
         max-width: 600px;
     }
-    /* The warning sits over the top of the graph, outside .graph-wrapper so the
-       standalone export (tools/build_standalone_graph_template.py) leaves it out. */
+    /* The warnings sit over the top of the graph, stacked, outside .graph-wrapper
+       so the standalone export (tools/build_standalone_graph_template.py) leaves
+       them out. */
     #graph-pane {
         position: relative;
     }
-    #not-analysed-banner {
+    #graph-banners {
         position: absolute;
         top: 28px;
         left: 50%;
         transform: translateX(-50%);
         z-index: 1000;
+        width: max-content;
         max-width: min(90%, 720px);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
     }
 </style>
 
@@ -1382,17 +1401,17 @@
                 showTab(link.dataset.tab);
             });
         });
-        const details = document.getElementById('not-analysed-details');
-        if (details) {
+        // A banner's Details link opens the table and scrolls to its full text.
+        document.querySelectorAll('.banner-details').forEach(function (details) {
             details.addEventListener('click', function (e) {
                 e.preventDefault();
                 showTab('table');
-                const box = document.getElementById('not-analysed');
+                const box = document.getElementById(details.dataset.target);
                 if (box) {
                     box.scrollIntoView({ block: 'start' });
                 }
             });
-        }
+        });
         if (window.location.hash === '#table') {
             showTab('table');
         }

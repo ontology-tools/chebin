@@ -248,13 +248,19 @@
 {% set n_study_leaves = results.study_set | default([]) | length %}
 {% set several = study_rows | selectattr('n_leaves', 'gt', 1) | list %}
 <div class="muted-log" id="study-set-breakdown">
-    <p class="mb-1"><strong>Study set:</strong> {{ study_rows | length }} entr{{ 'y' if study_rows | length == 1 else 'ies' }} linked to {{ n_study_leaves }} lea{{ 'f' if n_study_leaves == 1 else 'ves' }}{% if several %}.
-        A class (or a structure linked to several ChEBI entries) counts as all of its leaves:{% else %}, one each.{% endif %}</p>
+    <p class="mb-1"><strong>Study set:</strong> {{ study_rows | length }} entr{{ 'y' if study_rows | length == 1 else 'ies' }} linked to {{ n_study_leaves }} lea{{ 'f' if n_study_leaves == 1 else 'ves' }}{{ '.' if several else ', one each.' }}</p>
+    {% set dominant = several | selectattr('dominant') | list %}
+    {% if dominant %}
+    <p class="mb-1 text-warning-emphasis" id="dominant-inputs">&#9888; {{ 'One input makes' if dominant | length == 1 else dominant | length ~ ' inputs make' }}
+        up {{ dominance_percent }}% or more of the study-set leaves (marked below). Each leaf is counted separately in the test,
+        so the classes above {{ 'it' if dominant | length == 1 else 'them' }} may look more significant than one metabolite justifies.
+        Use a more specific ChEBI ID if you know the compound.</p>
+    {% endif %}
     {% if several %}
+    <p class="mb-1">A class (or a structure linked to several ChEBI entries) counts as all of its leaves:</p>
     <ul style="margin-left: 20px;">
     {% for row in several %}
-        <li>{% if row.entry %}{{ row.entry }} &rarr; {% for curie, name in row.linked_to %}{{ name ~ ' (' ~ curie ~ ')' if name else curie }}{{ ', ' if not loop.last }}{% endfor %}{% else %}{{ row.name ~ ' (' ~ row.input ~ ')' if row.name else row.input }}{% endif %}:
-            {{ row.n_leaves }} leaves ({{ (100 * row.share) | round | int }}%)</li>
+        <li>{% if row.dominant %}<strong>{% endif %}{{ row.label }}: {{ row.n_leaves }} leaves ({{ (100 * row.share) | round | int }}%){% if row.dominant %}</strong> &#9888;{% endif %}</li>
     {% endfor %}
     </ul>
     {% set n_single = study_rows | length - several | length %}

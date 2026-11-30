@@ -48,6 +48,12 @@ REASON_MESSAGES = {
     ),
 }
 
+#: A study-set input linked to more than one leaf that makes up at least this
+#: part of the study-set leaves is warned about: each leaf counts in the test,
+#: so the classes above it may look more significant than one metabolite
+#: justifies. Only when counting leaves.
+DOMINANCE_SHARE = 0.2
+
 _replaced_by_cache: tuple[str, float, dict] | None = None
 
 
@@ -192,6 +198,10 @@ def report_inputs(
             },
         )
 
+    rows = input_breakdown(linked, len(analysed), warn=count == "leaves")
+    for row in rows:
+        if row["dominant"]:
+            print(f"⚠️ {dominance_message(row, len(analysed))}")
     return {
         "input_summary": {
             "submitted": len(inputs),
@@ -199,19 +209,26 @@ def report_inputs(
             "not_linked": len(unlinked),
         },
         "unlinked_inputs": unlinked,
-        "study_set_inputs": input_breakdown(linked, len(analysed)),
+        "study_set_inputs": rows,
     }
 
 
-def input_breakdown(inputs: list[dict], n_study_leaves: int) -> list[dict]:
+def input_breakdown(
+    inputs: list[dict],
+    n_study_leaves: int,
+    warn: bool = True,
+) -> list[dict]:
     """How many of the study set's leaves each input was linked to.
 
     ``inputs`` are dicts with at least ``"leaves"`` (the analysed leaves the
     input was linked to, as IRIs or CURIEs); the website passes one per
     submitted entry, report_inputs one per ChEBI ID. Returns copies with
-    ``leaves`` as sorted CURIEs, ``n_leaves`` and ``share`` (of
+    ``leaves`` as sorted CURIEs, ``n_leaves``, ``share`` (of
     ``n_study_leaves``; inputs can share leaves, so the shares can add up to
-    more than 1), the most leaves first.
+    more than 1), ``label`` (see _label) and ``dominant``, the most leaves
+    first. An input is dominant when it is linked to more than one leaf and
+    its share is at least DOMINANCE_SHARE; never with ``warn=False`` (when
+    counting metabolites, where an input counts once).
     """
     linked = [
         (
@@ -221,15 +238,22 @@ def input_breakdown(inputs: list[dict], n_study_leaves: int) -> list[dict]:
         for item in inputs
     ]
     linked.sort(key=lambda pair: len(pair[0]), reverse=True)  # stable
-    return [
-        {
-            **item,
-            "leaves": leaves,
-            "n_leaves": len(leaves),
-            "share": len(leaves) / n_study_leaves if n_study_leaves else 0.0,
-        }
-        for leaves, item in linked
-    ]
+    rows = []
+    for leaves, item in linked:
+        share = len(leaves) / n_study_leaves if n_study_leaves else 0.0
+        row = {**item, "leaves": leaves, "n_leaves": len(leaves), "share": share}
+        row["label"] = _label(row)
+        row["dominant"] = warn and len(leaves) > 1 and share >= DOMINANCE_SHARE
+        rows.append(row)
+    return rows
+
+
+def dominance_message(row: dict, n_study_leaves: int) -> str:
+    """'glucose (CHEBI:17234) makes up 17 of 32 study-set leaves (53%)'."""
+    return (
+        f"{row['label']} makes up {row['n_leaves']} of {n_study_leaves} "
+        f"study-set leaves ({round(100 * row['share'])}%)"
+    )
 
 
 def _id_label(curie: str, name: str | None) -> str:
@@ -240,7 +264,7 @@ def _label(row: dict) -> str:
     """The input as name (CURIE), or the entry as typed -> what it was linked to."""
     if row.get("entry"):
         linked_to = ", ".join(_id_label(c, n) for c, n in row.get("linked_to", []))
-        return f"{row['entry']} -> {linked_to}" if linked_to else row["entry"]
+        return f"{row['entry']} → {linked_to}" if linked_to else row["entry"]
     return _id_label(row["input"], row.get("name"))
 
 
@@ -249,6 +273,7 @@ def study_set_header_lines(results: dict) -> list[str]:
 
     # Study set: 14 inputs linked to 32 leaves
     # Inputs linked to several leaves: glucose (CHEBI:17234) 17
+    # Warning: one input dominates the study set (20% or more of its leaves): ...
     """
     rows = results.get("study_set_inputs")
     if rows is None:
@@ -261,6 +286,19 @@ def study_set_header_lines(results: dict) -> list[str]:
     if several:
         lines.append(
             "# Inputs linked to several leaves: "
-            + "; ".join(f"{_label(row)} {row['n_leaves']}" for row in several),
+            + "; ".join(f"{row['label']} {row['n_leaves']}" for row in several),
+        )
+    dominant = [row for row in rows if row.get("dominant")]
+    if dominant:
+        lines.append(
+            f"# Warning: {_dominance_heading(len(dominant))} "
+            f"({round(100 * DOMINANCE_SHARE)}% or more of its leaves): "
+            + "; ".join(dominance_message(row, n_leaves) for row in dominant),
         )
     return lines
+
+
+def _dominance_heading(n_dominant: int) -> str:
+    if n_dominant == 1:
+        return "one input dominates the study set"
+    return f"{n_dominant} inputs dominate the study set"

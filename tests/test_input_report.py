@@ -251,7 +251,36 @@ def test_input_breakdown_and_csv_lines():
     assert lines == [
         "# Study set: 2 inputs linked to 4 leaves",
         "# Inputs linked to several leaves: glucose (CHEBI:17234) 3",
+        (
+            "# Warning: one input dominates the study set (20% or more of its "
+            "leaves): glucose (CHEBI:17234) makes up 3 of 4 study-set leaves (75%)"
+        ),
     ]
+
+
+def _rows(n_leaves_per_input, n_study_leaves, warn=True):
+    from chebin.calculations.input_report import input_breakdown
+
+    return input_breakdown(
+        [
+            {"input": f"CHEBI:{i}", "leaves": {f"CHEBI:{i}_{j}" for j in range(n)}}
+            for i, n in enumerate(n_leaves_per_input)
+        ],
+        n_study_leaves,
+        warn=warn,
+    )
+
+
+def test_dominant_needs_several_leaves_and_20_percent():
+    # 4 of 20 leaves is 20%: dominant; 3 of 20 is not; one leaf of 2 (50%)
+    # is not either, as it can't be inflated.
+    rows = _rows([4, 3] + [1] * 13, 20)
+    assert [row["dominant"] for row in rows[:3]] == [True, False, False]
+    assert not any(row["dominant"] for row in _rows([1, 1], 2))
+
+
+def test_no_dominance_warning_when_counting_metabolites():
+    assert not any(row["dominant"] for row in _rows([17, 1], 18, warn=False))
 
 
 @needs_data
@@ -270,5 +299,7 @@ def test_run_reports_the_leaves_per_input(tmp_path):
     assert (atp["input"], atp["n_leaves"]) == ("CHEBI:15422", 1)
     assert csv_path.read_text().startswith(
         "# Study set: 2 inputs linked to 18 leaves\n"
-        "# Inputs linked to several leaves: glucose (CHEBI:17234) 17\n",
+        "# Inputs linked to several leaves: glucose (CHEBI:17234) 17\n"
+        "# Warning: one input dominates the study set (20% or more of its "
+        "leaves): glucose (CHEBI:17234) makes up 17 of 18 study-set leaves (94%)\n",
     )

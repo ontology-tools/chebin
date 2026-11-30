@@ -10,6 +10,13 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A warning when one study-set input dominates: an input linked to more than one
+  leaf that makes up 20% or more of the study-set leaves (glucose, 17 leaves, in
+  a small study set). Shown above the graph, with a Details link to the
+  Processing Summary, where the input is marked; also printed, written to the
+  CSV and given as `dominant` in `study_set_inputs`. Not when counting
+  metabolites.
+
 - The results report how many leaves each study-set input was linked to:
   `study_set_inputs` in the results (with `leaves`, `n_leaves` and `share`, the
   input's part of all study-set leaves), the first lines of the CSV ("# Study

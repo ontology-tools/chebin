@@ -220,5 +220,37 @@ def test_study_set_breakdown_and_a_class_over_the_leaf_limit(client):
     assert "The other entry is linked to one leaf." in html
     assert '"# Study set: 2 inputs linked to 18 leaves"' in html  # CSV download
     # Phosphate is left out by the study-set leaf limit, with its leaf count.
-    assert "1 of 3 entries were left out" in html
+    assert "1 of 3 entries was left out" in html
     assert "more than the 50 allowed for one input" in html
+
+
+@needs_data
+def test_dominant_input_banner_and_summary(client):
+    # glucose: 17 of the 19 study-set leaves.
+    response = _post(
+        client,
+        "/submission",
+        {"study_set": "CHEBI:17234\nCHEBI:15422\nCHEBI:16236", **FORM},
+    )
+    html = response.get_data(as_text=True)
+    banner = html[html.index('id="dominant-input-banner"') :]
+    banner = banner[: banner.index("</div>")]
+    assert "One input dominates the study set:" in banner
+    assert "glucose (CHEBI:17234) makes up 17 of 19 study-set leaves (89%)." in banner
+    assert 'data-target="study-set-breakdown"' in banner
+    assert 'id="not-analysed-banner"' not in html
+    assert 'id="dominant-inputs"' in html  # the full text in the Table tab
+    assert "<strong>glucose (CHEBI:17234): 17 leaves (89%)</strong>" in html
+    assert "# Warning: one input dominates the study set" in html  # CSV
+
+
+@needs_data
+def test_no_dominance_banner_for_leaves_only(client):
+    response = _post(
+        client,
+        "/submission",
+        {"study_set": "CHEBI:15422\nCHEBI:16236\nCHEBI:4167", **FORM},
+    )
+    html = response.get_data(as_text=True)
+    assert 'id="dominant-input-banner"' not in html
+    assert 'id="graph-banners"' not in html

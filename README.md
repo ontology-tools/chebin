@@ -360,7 +360,9 @@ Every `run_*` function returns a `results` dict with:
   to, the most leaves first, e.g.
   `{"input": "CHEBI:17234", "name": "glucose", "leaves": ["CHEBI:4167", ...], "n_leaves": 17, "share": 0.94}`.
   `share` is the input's part of all study-set leaves. A class counts as all of
-  its leaves in the test, so this shows how much each input weighs.
+  its leaves in the test, so this shows how much each input weighs. `dominant`
+  is true for an input linked to more than one leaf with a `share` of 0.2 or
+  more (counting leaves only); a warning is printed and written to the CSV.
 
 The CSV written by `csv_output_path` (and downloaded from the website) contains
 every tested class. It starts with lines giving the study set (the number of
@@ -371,6 +373,7 @@ in a hierarchy:
 ```text
 # Study set: 14 inputs linked to 32 leaves
 # Inputs linked to several leaves: glucose (CHEBI:17234) 17
+# Warning: one input dominates the study set (20% or more of its leaves): glucose (CHEBI:17234) makes up 17 of 32 study-set leaves (53%)
 # Correction method: Benjamini-Hochberg
 # Tests in correction: structure 234, role 180
 name,chebi_id,hierarchy,p_value,p_value_corrected,shown_in_graph
@@ -513,6 +516,13 @@ none is used. The backgrounds use a limit of 150 (see
 [Background](#background)): a background has many thousands of leaves, so one
 entry matters much less there. With your own background and metabolites counted,
 an entry counts once however many leaves it has, so this limit does not apply.
+
+Below that limit, a class can still make up much of a small study set: glucose
+(CHEBI:17234) has 17 leaves, so with 15 other compounds it is over half of the
+study-set leaves. The results page then shows a warning above the graph, and the
+Processing Summary lists how many leaves each entry was linked to. The warning
+is given for an entry linked to more than one leaf that makes up 20% or more of
+the study-set leaves (not when counting metabolites).
 
 **Skeleton match (stereoisomers).** A structure written without any
 stereochemistry stands for "one of the stereoisomers of this compound". Its

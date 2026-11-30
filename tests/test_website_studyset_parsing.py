@@ -309,6 +309,11 @@ def test_study_set_breakdown_is_per_entry(website_app):
         "# Study set: 2 inputs linked to 5 leaves",
         (
             "# Inputs linked to several leaves: glucose (CHEBI:17234) 3; "
-            "OC1C(O) -> a (CHEBI:1), b (CHEBI:2) 2"
+            "OC1C(O) → a (CHEBI:1), b (CHEBI:2) 2"
+        ),
+        (
+            "# Warning: 2 inputs dominate the study set (20% or more of its "
+            "leaves): glucose (CHEBI:17234) makes up 3 of 5 study-set leaves (60%); "
+            "OC1C(O) → a (CHEBI:1), b (CHEBI:2) makes up 2 of 5 study-set leaves (40%)"
         ),
     ]

@@ -35,7 +35,11 @@ from chebin.calculations.fishers_calculations import (
     run_enrichment_analysis,
     run_enrichment_analysis_plain_enrich_pruning_strategy,
 )
-from chebin.calculations.input_report import input_breakdown, study_set_header_lines
+from chebin.calculations.input_report import (
+    DOMINANCE_SHARE,
+    input_breakdown,
+    study_set_header_lines,
+)
 from chebin.calculations.multiple_test_corrections import correction_method_from_flags
 from chebin.calculations.predicted_parents import (
     LEAF_EXPANSION_LIMIT,
@@ -64,6 +68,7 @@ def inject_leaf_expansion_limit():
     return {
         "leaf_expansion_limit": LEAF_EXPANSION_LIMIT,
         "study_set_leaf_limit": STUDY_SET_LEAF_LIMIT,
+        "dominance_percent": round(100 * DOMINANCE_SHARE),
     }
 
 
@@ -801,7 +806,12 @@ def study_set_breakdown(submitted_entries, results):
                 },
             )
     breakdown = {
-        "study_set_inputs": input_breakdown(entries, len(results.get("study_set", []))),
+        "study_set_inputs": input_breakdown(
+            entries,
+            len(results.get("study_set", [])),
+            # Counting metabolites, an entry counts once.
+            warn=not results.get("entry_counting"),
+        ),
         "study_set": results.get("study_set", []),
     }
     return {
