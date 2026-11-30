@@ -56,6 +56,15 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A ChEBI class in the study set with more than 50 leaves is left out, and
+  listed under "ChEBI IDs not analysed" with its number of leaves and a
+  suggestion to use a more specific class (`reason` `too_general`, with
+  `n_leaves`). Each leaf counts as one observation in the Fisher test, so one
+  broad class could dominate the study set (phosphate, CHEBI:26020, adds over
+  8,000 leaves). The predicted parents of a study-set structure now have the
+  same limit of 50 (was 150). The backgrounds keep 150. Not applied when
+  counting metabolites.
+
 - Simpler website workflow. The submit page is the only input page: the pruning
   and correction options are under a collapsed "Advanced options" section, with
   the looping pruning strategy and Benjamini-Hochberg selected by default, and
@@ -64,12 +73,14 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   second tab; a banner on the graph says when not everything submitted was
   analysed. Re-running with new settings returns to the graph. The separate
   pruning page is gone.
+
 - p-values are corrected once, over every tested class, before any pruning.
   Pruning only decides which classes are shown and never changes a p-value or
   the number of tests. Root-children and linear-branch pruning no longer remove
   classes from the tested set, and the plain enrichment strategy no longer
   recomputes Benjamini-Hochberg over the surviving classes on each loop
   iteration, which made corrected p-values too small.
+
 - Structure and role classes are corrected separately, as two families of
   hypotheses, so a structure class's corrected p-value no longer depends on
   whether roles were analysed.

@@ -415,3 +415,42 @@ class TestLeafConsistency:
             assert set(result1) == set(result2)
         finally:
             Path(leaves_file).unlink()
+
+
+class TestGetLeavesCap:
+    """A class with more than STUDY_SET_LEAF_LIMIT leaves is left out."""
+
+    def _run(self, cap_inputs=True):
+        from chebin.calculations.predicted_parents import STUDY_SET_LEAF_LIMIT
+
+        iri = "http://purl.obolibrary.org/obo/CHEBI_"
+        big = [f"{iri}{i}" for i in range(100, 100 + STUDY_SET_LEAF_LIMIT + 1)]
+        small = [f"{iri}{i}" for i in range(500, 500 + STUDY_SET_LEAF_LIMIT)]
+        class_to_leaf_map = {f"{iri}1": big, f"{iri}2": small}
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False) as f:
+            f.write("IRI\n")
+            f.writelines(f"{leaf}\n" for leaf in big + small)
+            leaves_file = f.name
+        try:
+            return (
+                set(
+                    get_leaves(
+                        [f"{iri}1", f"{iri}2"],
+                        leaves_file,
+                        class_to_leaf_map,
+                        cap_inputs=cap_inputs,
+                    ),
+                ),
+                set(small),
+                set(big),
+            )
+        finally:
+            Path(leaves_file).unlink()
+
+    def test_over_the_limit_is_left_out(self):
+        result, small, _ = self._run()
+        assert result == small  # 50 leaves: kept; 51: left out
+
+    def test_no_cap(self):
+        result, small, big = self._run(cap_inputs=False)
+        assert result == small | big

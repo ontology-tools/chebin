@@ -18,6 +18,10 @@ from chebin.calculations.pre_fishers_calculations import (
     get_all_leaf_ids,
     get_structural_leaf_ids,
 )
+from chebin.calculations.predicted_parents import (
+    STUDY_SET_LEAF_LIMIT,
+    over_study_set_limit,
+)
 from chebin.calculations.visualizations_and_pruning import _load_id_to_name_map
 from chebin.config import data_path
 
@@ -32,6 +36,12 @@ REASON_MESSAGES = {
     "not_structural": "not classified as a chemical structure in ChEBI",
     "outside_background": (
         "outside the chosen background, and background expansion is switched off"
+    ),
+    # Formatted with the class's number of leaves (n) and the limit.
+    "too_general": (
+        "a class with {n:,} leaves, more than the {limit} allowed for one input, "
+        "so it would count as {n:,} separate metabolites; please use a more "
+        "specific class or compound if you can"
     ),
 }
 
@@ -95,8 +105,13 @@ def report_inputs(
     class_to_leaf_map: dict,
     roles_to_leaves_map: dict,
     removed_leaves_csv: str,
+    count: str = "leaves",
 ) -> dict:
     """Count the inputs and explain each one that was not linked to an analysed leaf.
+
+    With ``count="leaves"`` (the default) a class input with more than
+    STUDY_SET_LEAF_LIMIT leaves was left out of the study set, and is reported
+    as ``too_general``; counting metabolites has no such limit.
 
     Args:
         studyset_inputs: The submitted ChEBI IDs, as full IRIs (duplicates are
@@ -117,6 +132,25 @@ def report_inputs(
 
     unlinked = []
     for iri in inputs:
+        n_over = (
+            over_study_set_limit(iri, class_to_leaf_map) if count == "leaves" else None
+        )
+        if n_over is not None:
+            # Checked first: its leaves may still be analysed through other inputs.
+            unlinked.append(
+                {
+                    "input": _curie(iri),
+                    "name": names.get(_short_id(iri)),
+                    "reason": "too_general",
+                    "message": REASON_MESSAGES["too_general"].format(
+                        n=n_over,
+                        limit=STUDY_SET_LEAF_LIMIT,
+                    ),
+                    "replaced_by": None,
+                    "n_leaves": n_over,
+                },
+            )
+            continue
         input_leaves = set(class_to_leaf_map.get(iri, [iri]))
         if input_leaves & analysed:
             continue

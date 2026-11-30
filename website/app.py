@@ -36,7 +36,10 @@ from chebin.calculations.fishers_calculations import (
     run_enrichment_analysis_plain_enrich_pruning_strategy,
 )
 from chebin.calculations.multiple_test_corrections import correction_method_from_flags
-from chebin.calculations.predicted_parents import LEAF_EXPANSION_LIMIT
+from chebin.calculations.predicted_parents import (
+    LEAF_EXPANSION_LIMIT,
+    STUDY_SET_LEAF_LIMIT,
+)
 from chebin.calculations.smiles_lookup import convert_smiles_to_chebi, is_smiles
 from chebin.calculations.visualizations_and_pruning import graph_to_cytoscape_json
 from chebin.calculations.weighted_calculations import (
@@ -57,7 +60,10 @@ app.secret_key = "your_secret_key"  # Replace with a secure secret key
 
 @app.context_processor
 def inject_leaf_expansion_limit():
-    return {"leaf_expansion_limit": LEAF_EXPANSION_LIMIT}
+    return {
+        "leaf_expansion_limit": LEAF_EXPANSION_LIMIT,
+        "study_set_leaf_limit": STUDY_SET_LEAF_LIMIT,
+    }
 
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))

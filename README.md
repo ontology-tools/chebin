@@ -352,8 +352,10 @@ Every `run_*` function returns a `results` dict with:
   `{"input": "CHEBI:35222", "name": "inhibitor", "reason": "role", ...}`. The
   reasons are a role ID, an ID not found in ChEBI, an old ID that ChEBI has
   replaced (`replaced_by` gives the current one), an ID with no chemical
-  structures under it, and, for a restricted background without expansion, an
-  input outside the background. These inputs used to be dropped silently.
+  structures under it, a class with more than 50 leaves (`too_general`, with its
+  `n_leaves`; see [Study Set](#study-set)), and, for a restricted background
+  without expansion, an input outside the background. These inputs used to be
+  dropped silently.
 
 The CSV written by `csv_output_path` (and downloaded from the website) contains
 every tested class. It starts with two lines giving the correction method and
@@ -493,7 +495,16 @@ structure matching several ChEBI terms --- where a structure is instead resolved
 to its predicted parent classes, *all* of those parents are included.
 
 When a parent class is included in the study set, it is replaced by all of its
-leaf descendants.
+leaf descendants. Each leaf then counts as one observation in the Fisher test,
+so one broad class can outweigh the rest of the study set. A class with more
+than 50 leaves is therefore left out of the study set, and the results page
+lists it with its number of leaves (phosphate, CHEBI:26020, has over 8,000); use
+a more specific class or compound if you can. The same limit applies to the
+predicted parents of a structure: if together they have more than 50 leaves,
+none is used. The backgrounds use a limit of 150 (see
+[Background](#background)): a background has many thousands of leaves, so one
+entry matters much less there. With your own background and metabolites counted,
+an entry counts once however many leaves it has, so this limit does not apply.
 
 **Skeleton match (stereoisomers).** A structure written without any
 stereochemistry stands for "one of the stereoisomers of this compound". Its

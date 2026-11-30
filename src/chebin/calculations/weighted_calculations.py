@@ -38,6 +38,7 @@ from chebin.calculations.multiple_test_corrections import (
     correction_method_from_flags,
 )
 from chebin.calculations.input_report import report_inputs
+from chebin.calculations.predicted_parents import over_study_set_limit
 from chebin.calculations.pre_fishers_calculations import (
     count_removed_classes_for_class,
     count_removed_classes_for_roles,
@@ -399,6 +400,9 @@ def _propagate_weights_to_leaves(
     # First pass: propagate non-leaf weights to descendants (take maximum if conflict)
     for cls, weight in weights_dict.items():
         if cls not in leaf_set:
+            # Left out of the study set by the leaf cap (see get_leaves).
+            if over_study_set_limit(cls, class_to_leaf_map) is not None:
+                continue
             descendants = class_to_leaf_map.get(cls, [])
             if structural_leaf_ids is not None:
                 descendants = [

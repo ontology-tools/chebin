@@ -133,6 +133,67 @@ def test_narrow_without_expansion_reports_inputs_outside_the_background():
     }
 
 
+PHOSPHATE = "CHEBI:26020"  # a class with over 8,000 leaves
+PHOSPHATE_IRI = "http://purl.obolibrary.org/obo/CHEBI_26020"
+
+
+def _assert_phosphate_left_out(results):
+    [item] = results["unlinked_inputs"]
+    assert item["input"] == PHOSPHATE
+    assert item["reason"] == "too_general"
+    assert item["n_leaves"] > 50
+    assert "more specific" in item["message"]
+    assert len(results["study_set"]) == 17  # glucose's leaves only
+
+
+@needs_data
+def test_a_class_over_the_study_set_limit_is_left_out_and_reported():
+    from chebin.calculations.fishers_calculations import run_enrichment_analysis
+
+    results, _ = _quiet(run_enrichment_analysis, [GLUCOSE, PHOSPHATE])
+    _assert_phosphate_left_out(results)
+    assert results["input_summary"]["not_linked"] == 1
+
+
+@needs_data
+def test_weighted_leaves_out_a_class_over_the_limit():
+    from chebin.calculations.weighted_calculations import (
+        _propagate_weights_to_leaves,
+        run_weighted_enrichment_analysis,
+    )
+
+    results, _ = _quiet(
+        run_weighted_enrichment_analysis,
+        {GLUCOSE: 2.0, PHOSPHATE: 1.0},
+    )
+    _assert_phosphate_left_out(results)
+    # No weights for its leaves either.
+    from chebin.calculations.data_files import load_data_files
+
+    class_to_leaf_map, *_, leaves_csv, _, _ = load_data_files()
+    weights = _propagate_weights_to_leaves(
+        {PHOSPHATE_IRI: 1.0},
+        class_to_leaf_map,
+        leaves_csv,
+    )
+    assert weights == {}
+
+
+@needs_data
+@needs_human_background
+def test_narrow_leaves_out_a_class_over_the_limit():
+    from chebin.preparing_data.wikidata.narrow_background_fishers import (
+        run_narrow_background_enrichment_analysis,
+    )
+
+    results = _quiet(
+        run_narrow_background_enrichment_analysis,
+        [GLUCOSE, PHOSPHATE],
+        narrow_background_leaves_json="human",
+    )[0]
+    _assert_phosphate_left_out(results)
+
+
 def test_replaced_by_map_is_read_from_the_owl(tmp_path):
     import json
 

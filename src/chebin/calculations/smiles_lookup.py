@@ -18,7 +18,7 @@ from rdkit.Chem import inchi
 from chebin.calculations.chebi_ids import looks_like_chebi_id, to_chebi_curie
 from chebin.calculations.log_utils import preview
 from chebin.calculations.predicted_parents import (
-    LEAF_EXPANSION_LIMIT,
+    STUDY_SET_LEAF_LIMIT,
     select_expandable_parents,
 )
 from chebin.config import require_data_path
@@ -258,7 +258,7 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False, return_match_type=
     unresolved. As when the
     restricted backgrounds are built (see :mod:`chebin.calculations.predicted_parents`),
     only the deepest predicted parents are used, and if together they have
-    more than LEAF_EXPANSION_LIMIT leaves, none is used: they are all listed
+    more than STUDY_SET_LEAF_LIMIT leaves, none is used: they are all listed
     in too_general_parents and the structure is left out.
     """
     (
@@ -461,16 +461,16 @@ def convert_smiles_to_chebi(smiles_string, use_parents=False, return_match_type=
                     print(
                         f"Classification response content: {preview(classification)}",
                     )
-            # Same rules as when the restricted backgrounds are built: only the
+            # The rules used when the restricted backgrounds are built: only the
             # deepest predicted parents, and only if together they aren't too
-            # general to expand.
+            # general to expand (with the study set's stricter leaf limit).
             kept_ids, too_general_parents = select_expandable_parents(
                 list(dict.fromkeys(predicted_ids)),
             )
             if too_general_parents:
                 print(
                     f"Not expanding predicted parents with together over "
-                    f"{LEAF_EXPANSION_LIMIT} leaves for SMILES {cleaned_smiles}: "
+                    f"{STUDY_SET_LEAF_LIMIT} leaves for SMILES {cleaned_smiles}: "
                     f"{too_general_parents}",
                 )
             chebi_ids.extend(kept_ids)

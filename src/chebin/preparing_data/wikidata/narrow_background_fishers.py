@@ -46,8 +46,10 @@ from chebin.calculations.multiple_test_corrections import (
 )
 from chebin.calculations.predicted_parents import (
     LEAF_EXPANSION_LIMIT,
+    STUDY_SET_LEAF_LIMIT,
     exceeds_leaf_limit,
     filter_chebifier_parents,
+    over_study_set_limit,
 )
 from chebin.calculations.smiles_lookup import smiles_list_to_studyset
 from chebin.calculations.visualizations_and_pruning import (
@@ -203,8 +205,12 @@ def get_studyset_leaves_narrow(
     leaves_csv,
     class_to_leaf_map,
     expand_background=True,
+    cap_inputs=True,
 ):
     """Get leaf descendants for the input classes and track leaves outside the narrow background.
+
+    `cap_inputs`: leave out a class with more than STUDY_SET_LEAF_LIMIT leaves
+    (see chebin.calculations.predicted_parents); the input report lists it.
 
     `human_entities_leaves_json` provides the narrow background leaf set.
     `leaves_csv` is used to recognize leaves in the broader CHEBI leaf universe.
@@ -245,6 +251,15 @@ def get_studyset_leaves_narrow(
             studyset_leaves.add(cls)
             leaves_to_expand_background.add(cls)
         else:
+            n_over = (
+                over_study_set_limit(cls, class_to_leaf_map) if cap_inputs else None
+            )
+            if n_over is not None:
+                print(
+                    f"Excluding class {cls}: it has {n_over} leaves, more than the "
+                    f"{STUDY_SET_LEAF_LIMIT} allowed for one study-set input.",
+                )
+                continue
             leaf_descendants = set(class_to_leaf_map.get(cls, []))
             print(
                 f"Class {cls} is not a leaf, adding its {len(leaf_descendants)} leaf descendants.",
@@ -640,6 +655,9 @@ def run_narrow_background_enrichment_analysis(
             class_to_leaf_map_file,
             # Counting metabolites decides per metabolite (entry_counting).
             expand_background or entry_counting is not None,
+            # A metabolite counts once however many leaves it has, so the
+            # study-set leaf cap is only for counting leaves.
+            cap_inputs=entry_counting is None,
         )
     )
     # print(f"Study set leaves: {studyset_leaves}")
@@ -826,6 +844,7 @@ def run_narrow_background_enrichment_analysis(
             class_to_leaf_map,
             roles_to_leaves_map,
             removed_leaves_full_csv,
+            count=count,
         ),
     )
     if entry_counting is not None:
@@ -979,6 +998,9 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
             class_to_leaf_map_file,
             # Counting metabolites decides per metabolite (entry_counting).
             expand_background or entry_counting is not None,
+            # A metabolite counts once however many leaves it has, so the
+            # study-set leaf cap is only for counting leaves.
+            cap_inputs=entry_counting is None,
         )
     )
     print(f"Study set leaves: {describe(studyset_leaves)}")
@@ -1149,6 +1171,7 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
             class_to_leaf_map,
             roles_to_leaves_map,
             removed_leaves_full_csv,
+            count=count,
         ),
     )
     if entry_counting is not None:

@@ -123,8 +123,8 @@
     {% set n = unlinked_inputs | length %}
     <p class="mb-0">
         {{ n }} ChEBI ID{{ '' if n == 1 else 's' }} could not be linked to any chemical
-        structure that can be analysed (for example a role, an old ID or an ID that
-        does not exist), so {{ 'it was' if n == 1 else 'they were' }} left out. See
+        structure that can be analysed (for example a role, an old ID, an ID that
+        does not exist, or a class with more than {{ study_set_leaf_limit }} leaves), so {{ 'it was' if n == 1 else 'they were' }} left out. See
         <a href="#unlinked-inputs" class="alert-link">ChEBI IDs not analysed</a>
         underneath the results table for the reason for each.
     </p>
@@ -327,7 +327,7 @@
 </ul>
 {% endif %}
 {% if too_general_parent_matches %}
-<p class="muted-log" id="too-general-parents"><strong>Predicted parents too general to use</strong> (together more than {{ leaf_expansion_limit }} leaf classes, so the structure was left out):</p>
+<p class="muted-log" id="too-general-parents"><strong>Predicted parents too general to use</strong> (together more than {{ study_set_leaf_limit }} leaf classes, so the structure was left out):</p>
 <ul class="muted-log" style="margin-left: 20px;">
 {% for match in too_general_parent_matches %}
     <li>{{ match.smiles }} &rarr; skipped {{ match.skipped | join(', ') }}{% if match.used %}; used {{ match.used | join(', ') }}{% else %}; no other parents, so not included in analysis{% endif %}</li>

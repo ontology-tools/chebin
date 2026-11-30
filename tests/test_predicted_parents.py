@@ -6,11 +6,11 @@ Runs against a toy hierarchy, so nothing here needs the data folder or network:
      └─ general (CHEBI:2, 200 leaves)
          ├─ specific (CHEBI:3, 10 leaves)
          ├─ broad sibling (CHEBI:4, 500 leaves)
-         ├─ medium sibling (CHEBI:5, 100 leaves, 5 shared with CHEBI:6)
-         └─ medium sibling (CHEBI:6, 100 leaves)
+         ├─ medium sibling (CHEBI:5, 30 leaves, 5 shared with CHEBI:6)
+         └─ medium sibling (CHEBI:6, 30 leaves)
 
 The limit is per structure: its deepest parents together may have at most
-LEAF_EXPANSION_LIMIT leaves (the union), or none of them is used.
+STUDY_SET_LEAF_LIMIT leaves (the union), or none of them is used.
 """
 
 import pytest
@@ -18,7 +18,9 @@ import pytest
 from chebin.calculations import predicted_parents, smiles_lookup
 from chebin.calculations.predicted_parents import (
     LEAF_EXPANSION_LIMIT,
+    STUDY_SET_LEAF_LIMIT,
     exceeds_leaf_limit,
+    over_study_set_limit,
     select_expandable_parents,
 )
 
@@ -46,8 +48,8 @@ def toy_hierarchy(monkeypatch):
         f"{IRI}2": leaves("general", 200),
         f"{IRI}3": leaves("specific", 10),
         f"{IRI}4": leaves("broad", 500),
-        f"{IRI}5": leaves("medium", 100),
-        f"{IRI}6": leaves("medium", 5) | leaves("other", 95),
+        f"{IRI}5": leaves("medium", 30),
+        f"{IRI}6": leaves("medium", 5) | leaves("other", 25),
     }
     monkeypatch.setattr(
         predicted_parents,
@@ -57,8 +59,23 @@ def toy_hierarchy(monkeypatch):
     monkeypatch.setattr(predicted_parents, "_depth_memo", {})
 
 
-def test_limit_matches_the_background_builder():
+def test_limits():
+    # Backgrounds 150; the study set (where predicted parents are used here) 50.
     assert LEAF_EXPANSION_LIMIT == 150
+    assert STUDY_SET_LEAF_LIMIT == 50
+
+
+def test_exceeds_leaf_limit_takes_a_limit():
+    leaves = {"a": [str(i) for i in range(60)]}
+    assert not exceeds_leaf_limit(["a"], leaves.__getitem__)  # 60 <= 150
+    assert exceeds_leaf_limit(["a"], leaves.__getitem__, STUDY_SET_LEAF_LIMIT)
+
+
+def test_over_study_set_limit():
+    class_to_leaf_map = {"big": list(range(51)), "ok": list(range(50))}
+    assert over_study_set_limit("big", class_to_leaf_map) == 51
+    assert over_study_set_limit("ok", class_to_leaf_map) is None
+    assert over_study_set_limit("a_leaf", class_to_leaf_map) is None
 
 
 def test_only_the_deepest_parent_is_kept():
@@ -73,7 +90,7 @@ def test_a_tied_deepest_parent_over_the_limit_skips_the_whole_structure():
 
 
 def test_tied_parents_each_within_the_limit_but_over_it_together_are_skipped():
-    # 100 + 100 leaves, 5 shared: 195 > 150
+    # 30 + 30 leaves, 5 shared: 55 > 50
     assert select_expandable_parents(["CHEBI:5", "CHEBI:6"]) == (
         [],
         ["CHEBI:5", "CHEBI:6"],

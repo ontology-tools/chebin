@@ -31,6 +31,10 @@ from chebin.calculations.pre_fishers_calculations import (
     get_structural_leaf_ids,
     get_studyset_roles,
 )
+from chebin.calculations.predicted_parents import (
+    STUDY_SET_LEAF_LIMIT,
+    over_study_set_limit,
+)
 from chebin.calculations.smiles_lookup import smiles_list_to_studyset
 from chebin.calculations.visualizations_and_pruning import (
     create_graph_with_roles_and_structures,
@@ -126,11 +130,19 @@ def normalize_id(raw_id: str) -> str:
     return f"{CHEBI_IRI_PREFIX}{value.replace(':', '_')}"
 
 
-def get_leaves(studyset_list, leaves_csv, class_to_leaf_map, structural_leaf_ids=None):
+def get_leaves(
+    studyset_list,
+    leaves_csv,
+    class_to_leaf_map,
+    structural_leaf_ids=None,
+    cap_inputs=True,
+):
     """Get leaf descendants for the input classes, or the class itself if it's already a leaf.
 
     structural_leaf_ids: if given, leaves not classified as 'structural' (atoms
     and groups, see get_structural_leaf_ids) are excluded.
+    cap_inputs: leave out a class with more than STUDY_SET_LEAF_LIMIT leaves
+    (see chebin.calculations.predicted_parents); the input report lists it.
     """
     studyset_leaves = set()
 
@@ -149,6 +161,15 @@ def get_leaves(studyset_list, leaves_csv, class_to_leaf_map, structural_leaf_ids
             print(f"Class {cls} is already leaf.")
             studyset_leaves.add(cls)
         else:
+            n_over = (
+                over_study_set_limit(cls, class_to_leaf_map) if cap_inputs else None
+            )
+            if n_over is not None:
+                print(
+                    f"Excluding class {cls}: it has {n_over} leaves, more than the "
+                    f"{STUDY_SET_LEAF_LIMIT} allowed for one study-set input.",
+                )
+                continue
             # get leaf descendants from map and add them to studyset leaves
             leaf_descendants = set(class_to_leaf_map.get(cls, []))
             if structural_leaf_ids is not None:
