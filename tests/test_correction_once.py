@@ -15,6 +15,7 @@ import pytest
 
 from chebin.calculations.fishers_calculations import (
     CSV_COLUMNS,
+    ELIM_CSV_COLUMNS,
     package_results,
     write_enrichment_csv,
 )
@@ -196,7 +197,9 @@ class TestPackageResults:
             "# Tests in correction: structure 2, role 1",
         ]
         rows = list(csv.DictReader(lines[2:]))
-        assert list(rows[0].keys()) == CSV_COLUMNS
+        assert list(rows[0].keys()) == [
+            c for c in CSV_COLUMNS if c not in ELIM_CSV_COLUMNS
+        ]
         assert len(rows) == 3
         hidden = [r for r in rows if r["shown_in_graph"] == "False"]
         assert len(hidden) == 1
@@ -220,7 +223,7 @@ class TestPackageResults:
         out = tmp_path / "results.csv"
         write_enrichment_csv(packaged["all_tested_results"], str(out))
         df = pd.read_csv(out, comment="#")
-        assert list(df.columns) == CSV_COLUMNS
+        assert list(df.columns) == [c for c in CSV_COLUMNS if c not in ELIM_CSV_COLUMNS]
         assert len(df) == 3
 
 

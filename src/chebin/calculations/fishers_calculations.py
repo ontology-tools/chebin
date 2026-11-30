@@ -8,6 +8,14 @@ from scipy.stats import fisher_exact
 
 from chebin.calculations.chebi_ids import CHEBI_IRI_PREFIX, to_chebi_iri
 from chebin.calculations.data_files import load_data_files
+from chebin.calculations.elim_scoring import (
+    DEFAULT_SCORING,
+    SCORING_LABELS,
+    correction_for_scoring,
+    default_p_value_threshold,
+    elim_rescore,
+    leaf_units_under,
+)
 from chebin.calculations.input_report import report_inputs
 from chebin.calculations.log_utils import describe
 from chebin.calculations.multiple_test_corrections import (
@@ -387,6 +395,46 @@ def get_enrichment_values(
     return results
 
 
+def score_enrichment(
+    enrichment_results: dict,
+    scoring: str,
+    parent_map_file: str,
+    units_under,
+) -> dict:
+    """Rescore the classic results with elim if asked (see chebin.calculations.elim_scoring).
+
+    ``units_under(iri, hierarchy)`` gives the study-set and background units
+    under a class; it is only called for elim.
+    """
+    if scoring != "elim":
+        return enrichment_results
+    with open(parent_map_file) as f:
+        parents_map = json.load(f)
+    return elim_rescore(enrichment_results, parents_map, units_under)
+
+
+def standard_leaf_units_under(
+    studyset_leaves,
+    class_to_leaf_map,
+    roles_to_leaves_map,
+    structural_leaf_ids,
+):
+    """units_under for the standard background, counting leaves.
+
+    The background leaves under a class are the ones the classic count uses
+    (count_removed_classes_for_class / count_removed_classes_for_roles).
+    """
+    return leaf_units_under(
+        studyset_leaves,
+        structure_background=lambda iri: (
+            set(class_to_leaf_map.get(iri, [])) & structural_leaf_ids
+        ),
+        role_background=lambda iri: set(roles_to_leaves_map.get(iri, [])),
+        class_to_leaf_map=class_to_leaf_map,
+        roles_to_leaves_map=roles_to_leaves_map,
+    )
+
+
 def print_enrichment_results(enrichment_results):
     # Include corrected p-values if they exist
     # print(f"{'Class:':45} {'p-value:':15} {'p-value (corrected):':20} {'n_ss_annotated':20} {'n_bg_annotated':20}" )
@@ -406,8 +454,15 @@ CSV_COLUMNS = [
     "hierarchy",
     "p_value",
     "p_value_corrected",
+    # elim only: the classic p-value and the leaves/metabolites removed
+    "p_value_classic",
+    "n_ss_eliminated",
+    "n_bg_eliminated",
     "shown_in_graph",
 ]
+
+# Only written for elim scoring (the columns are taken from the results).
+ELIM_CSV_COLUMNS = ("p_value_classic", "n_ss_eliminated", "n_bg_eliminated")
 
 # Hierarchies in the order they are listed in the CSV header.
 _HIERARCHY_ORDER = ("structure", "role")
@@ -421,13 +476,20 @@ def correction_header_lines(enrichment_results: dict) -> list[str]:
 
         # Correction method: Benjamini-Hochberg
         # Tests in correction: structure 71, role 286
+
+    With elim scoring, a "# Scoring: elim (cutoff 0.01), ..." line comes first.
     """
     rows = list(enrichment_results.values())
+    lines = []
+    elim_cutoffs = {row["elim_cutoff"] for row in rows if row.get("scoring") == "elim"}
+    if elim_cutoffs:
+        cutoff = ", ".join(str(c) for c in sorted(elim_cutoffs))
+        lines.append(f"# Scoring: elim (cutoff {cutoff}), p-values not corrected")
     methods = {row["correction_method"] for row in rows if row.get("correction_method")}
     if not methods:
-        return []
+        return lines
     method = ", ".join(sorted(methods))
-    lines = [f"# Correction method: {CORRECTION_METHOD_LABELS.get(method, method)}"]
+    lines.append(f"# Correction method: {CORRECTION_METHOD_LABELS.get(method, method)}")
     if method != "none":
         n_tests = {}
         for row in rows:
@@ -467,6 +529,22 @@ def write_enrichment_csv(enrichment_results: dict, csv_path: str) -> None:
         df[columns].to_csv(f, index=False)
 
 
+def scoring_summary(enrichment_results: dict) -> dict:
+    """Which scoring the results were made with (results["scoring"])."""
+    cutoffs = {
+        info["elim_cutoff"]
+        for info in enrichment_results.values()
+        if info.get("scoring") == "elim"
+    }
+    if cutoffs:
+        return {
+            "method": "elim",
+            "label": SCORING_LABELS["elim"],
+            "cutoff": min(cutoffs),
+        }
+    return {"method": "classic", "label": SCORING_LABELS["classic"], "cutoff": None}
+
+
 def package_results(
     studyset_leaves,
     enrichment_results,
@@ -489,7 +567,8 @@ def package_results(
             "enrichment_results": the shown classes only (name -> result),
             "all_tested_results": every tested class (name -> result, with
                 "shown_in_graph"),
-            "correction": {"method": ..., "n_tests": {hierarchy: count}}.
+            "correction": {"method": ..., "n_tests": {hierarchy: count}},
+            "scoring": {"method": "classic" or "elim", "label": ..., "cutoff": ...}.
     """
 
     # Structure classes first, then roles; within each, the lowest p-value
@@ -524,6 +603,7 @@ def package_results(
         "enrichment_results": shown,
         "all_tested_results": all_tested,
         "correction": correction_summary,
+        "scoring": scoring_summary(enrichment_results),
         # How many inputs were submitted and linked, and why any were not
         # (see chebin.calculations.input_report.report_inputs).
         **(input_report or {}),
@@ -553,11 +633,12 @@ def run_enrichment_analysis(
     linear_branch_prune: bool = False,
     n: int = 2,
     high_p_value_prune: bool = False,
-    p_value_threshold: float = 0.05,
+    p_value_threshold: float | None = None,
     zero_degree_prune: bool = False,
     classification: str = "structural",
     print_results: bool = False,
     csv_output_path: str | None = None,
+    scoring: str = DEFAULT_SCORING,
 ) -> tuple[dict, object]:
     """
     Run enrichment analysis with optional pruning and multiple test correction.
@@ -571,11 +652,15 @@ def run_enrichment_analysis(
         linear_branch_prune: Collapse linear branches in the displayed graph (bool).
         n: Keep every n-th node in linear branches (int, default 2). Only used if linear_branch_prune is True.
         high_p_value_prune: Apply high p-value pruning after enrichment (bool).
-        p_value_threshold: Threshold for high p-value pruning (float, default 0.05). Only used if high_p_value_prune is True.
+        p_value_threshold: Threshold for high p-value pruning (float; default 0.05,
+            or 0.01 with elim scoring). Only used if high_p_value_prune is True.
         zero_degree_prune: Apply zero-degree pruning after enrichment, removing nodes with no connections (bool).
         classification: Classification type for enrichment analysis ("structural", "functional", or "full").
         print_results: Print a results table to stdout before returning (bool, default False).
         csv_output_path: If given, write the enrichment results to this CSV path (default None).
+        scoring: "classic" (default) or "elim" (topology-aware, see
+            chebin.calculations.elim_scoring). With elim the p-values are not
+            corrected, whatever the correction flags say.
 
     All classes are tested and corrected once (structure and role separately)
     before any pruning; the pruners only decide which classes are shown.
@@ -596,6 +681,8 @@ def run_enrichment_analysis(
             "Proceeding with Benjamini-Hochberg correction.",
         )
         bonferroni_correct = False
+
+    p_value_threshold = default_p_value_threshold(scoring, p_value_threshold)
 
     # Load common data files
     (
@@ -661,10 +748,21 @@ def run_enrichment_analysis(
         studyset_ancestors_roles,
         structural_leaf_ids,
     )
+    enrichment_results = score_enrichment(
+        enrichment_results,
+        scoring,
+        parent_map_file,
+        standard_leaf_units_under(
+            studyset_leaves,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+            structural_leaf_ids,
+        ),
+    )
 
-    correction_method = correction_method_from_flags(
-        bonferroni_correct,
-        benjamini_hochberg_correct,
+    correction_method = correction_for_scoring(
+        scoring,
+        correction_method_from_flags(bonferroni_correct, benjamini_hochberg_correct),
     )
     print(f"Applying p-value correction: {correction_method}")
     enrichment_results, correction_summary = apply_correction(
@@ -804,11 +902,12 @@ def run_enrichment_analysis_plain_enrich_pruning_strategy(
     studyset_list: list[str],
     levels: int = 2,
     n: int = 0,
-    p_value_threshold: float = 0.05,
+    p_value_threshold: float | None = None,
     correction_method: str = DEFAULT_CORRECTION_METHOD,
     classification: str = "structural",
     print_results: bool = False,
     csv_output_path: str | None = None,
+    scoring: str = DEFAULT_SCORING,
 ) -> tuple[dict, object]:
     """
     Run enrichment analysis with the Plain Enrichment Pruning Strategy.
@@ -819,18 +918,25 @@ def run_enrichment_analysis_plain_enrich_pruning_strategy(
         studyset_list: List of ChEBI class IDs (IRIs) to analyse.
         levels: Number of levels to prune from root (int, default 2). Only used for Root Children Pruner.
         n: Keep every n-th node in linear branches (int, default 0). Only used for Linear Branch Collapser Pruner.
-        p_value_threshold: Threshold for high p-value pruning (float, default 0.05). Only used for High P-Value Branch Pruner.
+        p_value_threshold: Threshold for high p-value pruning (float; default 0.05,
+            or 0.01 with elim scoring). Only used for High P-Value Branch Pruner.
         correction_method: "benjamini_hochberg" (default), "bonferroni" or "none".
             Applied once, separately to structure and role classes, before pruning.
+            Ignored with elim scoring, whose p-values are not corrected.
         classification: Classification type for enrichment analysis ("structural", "functional", or "full").
         print_results: Print a results table to stdout before returning (bool, default False).
         csv_output_path: If given, write the enrichment results to this CSV path (default None).
+        scoring: "classic" (default) or "elim" (topology-aware, see
+            chebin.calculations.elim_scoring).
 
     Returns:
         tuple: (results_dict, graph) where results_dict contains keys:
             "study_set" (item names), "removed_nodes" (pruned node names), and
             "enrichment_results" (node -> p-value mapping).
     """
+
+    p_value_threshold = default_p_value_threshold(scoring, p_value_threshold)
+    correction_method = correction_for_scoring(scoring, correction_method)
 
     # Load common data files
     (
@@ -883,6 +989,17 @@ def run_enrichment_analysis_plain_enrich_pruning_strategy(
         roles_to_leaves_map,
         studyset_ancestors_roles,
         structural_leaf_ids,
+    )
+    enrichment_results = score_enrichment(
+        enrichment_results,
+        scoring,
+        parent_map_file,
+        standard_leaf_units_under(
+            studyset_leaves,
+            class_to_leaf_map,
+            roles_to_leaves_map,
+            structural_leaf_ids,
+        ),
     )
 
     # print("Enrichment results:")
