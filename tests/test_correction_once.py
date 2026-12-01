@@ -152,11 +152,16 @@ def _packaged():
 
 
 class TestPackageResults:
-    def test_shown_and_all_tested(self, monkeypatch):
-        monkeypatch.setattr(
-            "chebin.calculations.fishers_calculations.id_to_name",
-            lambda iri: iri.rsplit("_", 1)[-1],
-        )
+    @pytest.fixture(autouse=True)
+    def names_without_data(self, monkeypatch):
+        """Class names without the data folder (CI has none): the number."""
+        for name in ("id_to_name", "id_to_plain_name"):
+            monkeypatch.setattr(
+                f"chebin.calculations.fishers_calculations.{name}",
+                lambda iri: iri.rsplit("_", 1)[-1],
+            )
+
+    def test_shown_and_all_tested(self):
         packaged = _packaged()
         assert set(packaged["all_tested_results"]) == {"100", "101", "900"}
         assert set(packaged["enrichment_results"]) == {"100", "900"}
