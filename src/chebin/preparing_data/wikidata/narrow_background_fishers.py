@@ -604,13 +604,13 @@ def run_narrow_background_enrichment_analysis(
             still gets tested. If False, they are excluded from the study set instead.
         print_results: Print a results table to stdout before returning (bool, default False).
         csv_output_path: If given, write the enrichment results to this CSV path (default None).
-        count: "leaves" (default) or "entries" (count metabolites; only with your
+        count: "leaves" (default) or "entries" (count your entries; only with your
             own background, see chebin.calculations.entry_counting). With
-            "entries", each element of studyset_list is one metabolite: a ChEBI
+            "entries", each element of studyset_list is one entry: a ChEBI
             ID, or a list of the IDs one structure was linked to.
         scoring: "classic" (default) or "elim" (topology-aware, see
             chebin.calculations.elim_scoring); elim removes leaves, or
-            metabolites when counting metabolites.
+            entries when counting your entries.
 
     Returns:
         tuple: (results_dict, pruned_graph, leaves_to_expand_background, parents_to_expand_background)
@@ -954,13 +954,13 @@ def run_narrow_background_enrichment_analysis_plain_enrich_pruning_strategy(
             still gets tested. If False, they are excluded from the study set instead.
         print_results: Print a results table to stdout before returning (bool, default False).
         csv_output_path: If given, write the enrichment results to this CSV path (default None).
-        count: "leaves" (default) or "entries" (count metabolites; only with your
+        count: "leaves" (default) or "entries" (count your entries; only with your
             own background, see chebin.calculations.entry_counting). With
-            "entries", each element of studyset_list is one metabolite: a ChEBI
+            "entries", each element of studyset_list is one entry: a ChEBI
             ID, or a list of the IDs one structure was linked to.
         scoring: "classic" (default) or "elim" (topology-aware, see
             chebin.calculations.elim_scoring); elim removes leaves, or
-            metabolites when counting metabolites.
+            entries when counting your entries.
 
     Returns:
         tuple: (results_dict, graph, leaves_to_expand_background, parents_to_expand_background)

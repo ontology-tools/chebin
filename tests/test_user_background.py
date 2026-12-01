@@ -268,10 +268,10 @@ def test_counting_metabolites_on_the_website(client):
         own_background_text="CHEBI:17234\nCHEBI:16236\nCHEBI:15377\nCHEBI:4167",
         count="entries",
     ).get_data(as_text=True)
-    assert "<strong>Counted:</strong> metabolites" in html
-    assert "2 study-set metabolites" in html
-    assert "against 4 background metabolites" in html
-    assert "# Counted: metabolites (2 in the study set, 4 in the background)" in html
+    assert "<strong>Counted:</strong> your entries" in html
+    assert "2 study-set entries" in html
+    assert "against 4 background entries" in html
+    assert "# Counted: your entries (2 in the study set, 4 in the background)" in html
     assert 'id="rerun_count_entries" value="entries" checked' in html
 
 

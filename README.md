@@ -227,9 +227,9 @@ Four independent choices combine to give the full name:
   leaves.
 
   With such a background, the unweighted `run_narrow_background_*` functions can
-  count metabolites instead of leaves: pass `count="entries"` (see [Your own
+  count your entries instead of leaves: pass `count="entries"` (see [Your own
   background](#your-own-background)). Each element of the study set is then one
-  metabolite, a ChEBI ID or a list of the IDs one structure was linked to (the
+  entry, a ChEBI ID or a list of the IDs one structure was linked to (the
   `_from_smiles` versions group them for you):
 
   ```python
@@ -238,7 +238,7 @@ Four independent choices combine to give the full name:
       narrow_background_leaves_json="my_background.json",
       count="entries",
   )
-  print(results["entry_counting"])  # metabolites in the study set and background
+  print(results["entry_counting"])  # entries in the study set and background
   ```
 
   `expand_background` (default `True`) controls what happens to study-set
@@ -514,15 +514,16 @@ a more specific class or compound if you can. The same limit applies to the
 predicted parents of a structure: if together they have more than 50 leaves,
 none is used. The backgrounds use a limit of 150 (see
 [Background](#background)): a background has many thousands of leaves, so one
-entry matters much less there. With your own background and metabolites counted,
-an entry counts once however many leaves it has, so this limit does not apply.
+entry matters much less there. With your own background and your entries
+counted, an entry counts once however many leaves it has, so this limit does not
+apply.
 
 Below that limit, a class can still make up much of a small study set: glucose
 (CHEBI:17234) has 17 leaves, so with 15 other compounds it is over half of the
 study-set leaves. The results page then shows a warning above the graph, and the
 Processing Summary lists how many leaves each entry was linked to. The warning
 is given for an entry linked to more than one leaf that makes up 20% or more of
-the study-set leaves (not when counting metabolites).
+the study-set leaves (not when counting your entries).
 
 **Skeleton match (stereoisomers).** A structure written without any
 stereochemistry stands for "one of the stereoisomers of this compound". Its
@@ -667,26 +668,27 @@ rebuilding it. On the website a background is kept for 24 hours. If study-set
 leaves are not in your background, they are added to it when "expand" is ticked
 (the default), and the results page warns about it.
 
-**Counting leaves or metabolites.** With your own background you can choose what
-the Fisher test counts. *Leaves* is the standard, as for every other background:
-an entry linked to a class counts with all its leaves, so glucose (CHEBI:17234,
-17 leaves) weighs 17 times as much as ethanol. *Metabolites* counts every entry
-once, in the study set and in the background:
+**Counting leaves or your entries.** With your own background you can choose
+what the Fisher test counts. *Leaves* is the standard, as for every other
+background: an entry linked to a class counts with all its leaves, so glucose
+(CHEBI:17234, 17 leaves) weighs 17 times as much as ethanol. *Your entries (each
+counts once, leaf or class)* counts every entry once, whether it is a leaf or a
+class, in the study set and in the background:
 
-- A metabolite counts under a class only if **all** its leaves are under that
-  class (and under a role only if all its leaves have it). Glucose counts under
+- An entry counts under a class only if **all** its leaves are under that class
+  (and under a role only if all its leaves have it). Glucose counts under
   glucose, aldohexose and hexose, but not under D-glucose.
-- Two entries with the same leaves are the same metabolite (e.g. `CCO` and
-  `CHEBI:16236`). A study-set metabolite with no background entry with the same
+- Two entries with the same leaves are the same entry (e.g. `CCO` and
+  `CHEBI:16236`). A study-set entry with no background entry with the same
   leaves is added to the background when "expand" is ticked, with a warning, and
   left out otherwise.
 - Background entries linked to classes with more than 150 leaves together are
-  included: each is one metabolite, and only counts under the general classes
-  that hold all its leaves.
-- Only classes and roles with at least one study-set metabolite are tested.
+  included: each is one entry, and only counts under the general classes that
+  hold all its leaves.
+- Only classes and roles with at least one study-set entry are tested.
 
-Metabolites can only be counted without weights; with weights, leaves are
-counted and the results page says so.
+Counting your entries instead of leaves is only possible if your study set has
+no weights; with weights, leaves are counted and the results page says so.
 
 ### Correction Method
 

@@ -1,30 +1,30 @@
-"""Count metabolites ("entries") instead of leaves in the Fisher test.
+"""Count your entries instead of leaves in the Fisher test.
 
 Only for a background with per-entry leaves, i.e. one built from your own list
 (:func:`chebin.calculations.user_background.build_user_background`), and only
 for the unweighted test. Leaf counting stays the default everywhere.
 
-Each study-set entry and each background entry is one metabolite with its own
-set of ChEBI leaves (one leaf for a compound with its own entry, several for a
-class such as glucose or for the stereoisomers of a skeleton match). Then:
+Each study-set entry and each background entry counts once, whether it is a
+leaf or a class, with its own set of ChEBI leaves (one leaf for a compound with
+its own entry, several for a class such as glucose or for the stereoisomers of
+a skeleton match). Then:
 
-- A metabolite counts under a class C only if **all** its leaves are under C
+- An entry counts under a class C only if **all** its leaves are under C
   (and under a role only if all its leaves have that role). Glucose (17
   leaves) counts under glucose, aldohexose and hexose, but not under
   D-glucose. So a broad entry can't inflate the counts of specific classes.
-- Two entries are the same metabolite when they have the same leaves
-  (``CCO`` and ``CHEBI:16236``); duplicates count once.
-- A study-set metabolite that isn't in the background (no background entry
-  with the same leaves) is added to it with ``expand_background``, and left
-  out of the study set otherwise.
-- Background entries over the 150-leaf cap are included: each is one
-  metabolite and only counts under the general classes that hold all its
-  leaves, so the cap (needed against leaf inflation) isn't needed here.
-- Only classes and roles with at least one study-set metabolite are tested.
+- Two entries are the same when they have the same leaves (``CCO`` and
+  ``CHEBI:16236``); duplicates count once.
+- A study-set entry that isn't in the background (no background entry with
+  the same leaves) is added to it with ``expand_background``, and left out of
+  the study set otherwise.
+- Background entries over the 150-leaf cap are included: each is one entry
+  and only counts under the general classes that hold all its leaves, so the
+  cap (needed against leaf inflation) isn't needed here.
+- Only classes and roles with at least one study-set entry are tested.
 
-The table is the usual 2x2 one, with metabolites instead of leaves: study
-metabolites under C, study metabolites, background metabolites under C,
-background metabolites.
+The table is the usual 2x2 one, with entries instead of leaves: study entries
+under C, study entries, background entries under C, background entries.
 """
 
 from __future__ import annotations
@@ -149,7 +149,7 @@ def entry_enrichment_values(
     ``study_sets`` must already be part of ``background_sets`` (expanded or
     filtered by the caller). Same result keys as the leaf count, with
     ``n_ss_leaves``/``n_bg_leaves`` holding numbers of metabolites, plus
-    ``"counted": "metabolites"``.
+    ``"counted": "entries"``.
     """
     study = set(study_sets)
     n_ss, n_bg = len(study), len(background_sets)
@@ -188,7 +188,7 @@ def entry_enrichment_values(
             "odds_ratio": odds,
             "p_value": p_value,
             "hierarchy": hierarchy,
-            "counted": "metabolites",
+            "counted": "entries",
         }
     return results
 
@@ -275,7 +275,7 @@ class EntryCounting:
     def summary(self) -> dict:
         """What the results report about the count (``results["entry_counting"]``)."""
         return {
-            "counted": "metabolites",
+            "counted": "entries",
             "n_study": len(set(self.study)),
             "n_background": len(self.background),
             "n_not_in_background": len(self.missing),

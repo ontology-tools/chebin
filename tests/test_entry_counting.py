@@ -62,7 +62,7 @@ def test_counts_metabolites_not_leaves():
     assert results[C2]["n_ss_leaves"] == 2
     assert results[C1]["n_bg_annotated"] == 2
     assert results[C1]["n_bg_leaves"] == 4
-    assert results[C3]["counted"] == "metabolites"
+    assert results[C3]["counted"] == "entries"
 
 
 def test_classes_without_a_study_metabolite_are_not_tested():
@@ -244,4 +244,4 @@ def test_metabolite_count_with_elim_on_real_data(tmp_path):
     assert results["correction"]["method"] == "none"
     for r in results["all_tested_results"].values():
         assert r["scoring"] == "elim"
-        assert r["counted"] == "metabolites"
+        assert r["counted"] == "entries"
