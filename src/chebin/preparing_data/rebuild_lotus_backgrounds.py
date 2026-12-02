@@ -8,8 +8,8 @@ as they are, so only the LOTUS-dependent files change. The one exception: the
 skeleton match (``skeleton_match.py``) is applied to the saved HMDB results
 too, without new API calls, so both halves of the human background follow the
 same rules. The Recon3D background is rebuilt as well (from the model already
-in ``source_files/``; its UniChem lookups do go to the network, about 10-15
-minutes), so all restricted backgrounds use the same leaf rules; skip it with
+in ``source_files/``, with MetaNetX's ``metanetx_chem_xref.tsv`` there too
+if present; its UniChem lookups do go to the network, about 5-15 minutes), so all restricted backgrounds use the same leaf rules; skip it with
 ``--skip-recon3d``.
 
 Use it after a change that only affects the LOTUS steps (for example the
@@ -77,6 +77,7 @@ def rebuild_lotus_backgrounds(
     arabidopsis_json = data / "arabidopsis_thaliana_leaves.json"
     recon3d_model = source / "Recon3D.json"
     recon3d_json = data / "recon3d_leaves.json"
+    metanetx_xref = source / "metanetx_chem_xref.tsv"
 
     def paths(taxon: str) -> tuple[Path, Path, Path]:
         return (
@@ -178,7 +179,13 @@ def rebuild_lotus_backgrounds(
             leaves_csv=leaves_csv,
             class_to_leaf_map_json=class_to_leaf,
             output_json=str(recon3d_json),
+            metanetx_xref_path=str(metanetx_xref) if metanetx_xref.exists() else None,
         )
+        if not metanetx_xref.exists():
+            print(
+                f"{metanetx_xref} not found: Recon3D was built without the "
+                "MetaNetX cross-references (far fewer compounds resolve).",
+            )
     elif recon3d:
         print(f"{recon3d_model} not found: skipping the Recon3D background.")
     _print_timing_summary(timings, time.time() - t0)

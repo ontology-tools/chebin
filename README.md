@@ -632,9 +632,17 @@ follows:
    then by HMDB ID (Recon3D stores HMDB IDs in an older 5-digit format, which
    was zero-padded to UniChem's expected 7-digit format before lookup). Any
    ChEBI IDs found this way were resolved to leaves using rules 1--2 above.
+4. Most of Recon3D's compounds in BiGG carry no ChEBI ID, InChIKey or HMDB ID
+   at all, only their BiGG ID. A compound still without leaves was therefore
+   looked up in [MetaNetX](https://www.metanetx.org/)'s cross-reference table
+   (`chem_xref.tsv`), by its BiGG ID and by any MetaNetX ID in its annotation;
+   the primary ChEBI IDs MetaNetX links to it were resolved with rules 1--2.
 
 Compounds for which none of the above resolved to a leaf were left out of the
-background.
+background. About a quarter of them are generic entries (an R or X in the
+formula); most of the rest are specific structures that neither BiGG nor
+MetaNetX links to ChEBI, such as glycan degradation products, small peptides,
+drug metabolites and less common acyl-CoAs.
 
 #### Arabidopsis thaliana Background
 

@@ -20,6 +20,7 @@ from chebin.calculations.prepare_role_calculations import (
     find_has_role_connections_from_owl,
 )
 from chebin.preparing_data.BiGG.get_model import (
+    download_metanetx_xref,
     download_model_json,
     gather_recon3d_leaves,
 )
@@ -396,6 +397,7 @@ def create_all_files(data_folder="data", lotus_all=True, lotus_mapping=False):
     # --- source files: downloaded or user-supplied, read only during the build
     chebi_file = f"{source_dir}/chebi.owl"
     recon3d_json = f"{source_dir}/Recon3D.json"
+    metanetx_xref = f"{source_dir}/metanetx_chem_xref.tsv"
     lotus_hs_csv = f"{source_dir}/lotus_homo_sapiens.csv"
     lotus_at_csv = f"{source_dir}/lotus_arabidopsis_thaliana.csv"
 
@@ -744,6 +746,12 @@ def create_all_files(data_folder="data", lotus_all=True, lotus_mapping=False):
         "Recon3D",
         recon3d_json,
     )
+    _run_stage(
+        "download_metanetx_xref",
+        stage_timings,
+        download_metanetx_xref,
+        metanetx_xref,
+    )
 
     print("Gathering narrow leaf classes (Endogenous human / Recon3D)...")
     _run_stage(
@@ -754,6 +762,7 @@ def create_all_files(data_folder="data", lotus_all=True, lotus_mapping=False):
         leaves_csv=leaves_smiles_csv,
         class_to_leaf_map_json=class_to_leaf_output_file,
         output_json=f"{data_folder}/recon3d_leaves.json",
+        metanetx_xref_path=metanetx_xref,
     )
 
     lotus_cache = f"{data_folder}/lotus/structure_to_chebi.tsv"
