@@ -31,3 +31,6 @@ role_class_analysis/
 # Reference papers (publisher copyright)
 alexa.pdf
 topGO.pdf
+
+# Others
+pubchem_to_smiles/
