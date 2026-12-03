@@ -409,9 +409,8 @@ def _background_problem(background):
             reason = f"Building your background failed: {state.get('error')}"
         else:
             reason = (
-                f"It is not available any more: your own backgrounds are kept for "
-                f"{OWN_MAX_AGE_HOURS} hours. Give the metabolites again on the "
-                f"start page."
+                "Please give your background again on the start page: the "
+                "metabolites, or the background file you downloaded."
             )
         return {"label": OWN_LABEL.lower(), "reason": reason, "own": True}
     if lotus_backgrounds.is_lotus_background(background):

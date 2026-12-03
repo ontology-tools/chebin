@@ -233,7 +233,7 @@ def test_an_expired_own_background_is_reported(client):
             "/run_analysis",
             data={"background": "own:" + "0" * 32},
         ).get_data(as_text=True)
-    assert "kept for 24 hours" in html
+    assert "give your background again" in html
 
 
 @needs_data

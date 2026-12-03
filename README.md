@@ -672,7 +672,7 @@ about a second each, so the website builds a long list in the background and
 starts the analysis when it is done. The results page lists the entries that add
 no leaves (and why), and has a link to download the background: upload that
 `.json` file on the start page to use the same background again without
-rebuilding it. On the website a background is kept for 24 hours. If study-set
+rebuilding it. If study-set
 leaves are not in your background, they are added to it when "expand" is ticked
 (the default), and the results page warns about it.
 

@@ -39,7 +39,7 @@
     your own background, based on {{ "{:,}".format(bi.n_leaves or 0) }} leaves
     {%- if not own.from_upload %} from {{ "{:,}".format(own.n_ok) }} of your {{ "{:,}".format(own.n_entries) }} entries{% endif %}.
     <a href="{{ own.download_url }}" class="ms-1">Download background</a>
-    <span class="text-muted small">(upload it again on the start page to reuse it; kept here for 24 hours)</span>
+    <span class="text-muted small">(upload it again on the start page to reuse it)</span>
 {% else %}
     {{ bi.label }}{% if bi.n_leaves %} ({{ "{:,}".format(bi.n_leaves) }} leaves){% endif %}.
 {% endif %}
