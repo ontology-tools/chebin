@@ -1,6 +1,6 @@
 [project]
 name = "chebin"
-version = "1.1.0"
+version = "1.2.0"
 description = "Ontology-based chemical enrichment analysis using the ChEBI ontology"
 readme = "README.md"
 requires-python = ">=3.12"
