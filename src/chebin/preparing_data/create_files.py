@@ -263,7 +263,7 @@ def cleanup_old_data_folders(old_data_folder="data", max_folders=3):
 def create_all_files_with_backup(
     data_folder="data",
     lotus_all=True,
-    lotus_mapping=False,
+    lotus_mapping=True,
 ):
     """
     Create all derived data files for the project, with a backup of the old data folder. Observe that this function can take up to an hour to run.
@@ -325,7 +325,7 @@ def create_all_files_with_backup(
     cleanup_old_data_folders(old_data_folder=data_folder, max_folders=3)
 
 
-def create_all_files(data_folder="data", lotus_all=True, lotus_mapping=False):
+def create_all_files(data_folder="data", lotus_all=True, lotus_mapping=True):
     """
     Create all derived data files for the project. Observe that this function can take up to an hour to run.
     Args:
@@ -338,9 +338,9 @@ def create_all_files(data_folder="data", lotus_all=True, lotus_mapping=False):
         lotus_mapping (bool): Without a LOTUS mapping cache yet
             (``<data_folder>/lotus/structure_to_chebi.tsv``), map all of LOTUS
             now: about 2-3 hours of ChEBI Lookup and Chebifier requests, done
-            once. Off by default: the LOTUS step is then skipped with a
-            message, and the "any organism" backgrounds are not available.
-            Has no effect once the cache exists (the monthly update runs).
+            once. With False, the LOTUS step is then skipped with a message,
+            and the "any organism" backgrounds are not available. Has no
+            effect once the cache exists (the monthly update runs).
     """
 
     # ChEBI's SMILES routinely trip RDKit's "Omitted undefined stereo", "Can't
@@ -769,8 +769,9 @@ def create_all_files(data_folder="data", lotus_all=True, lotus_mapping=False):
     if lotus_all and not lotus_mapping and not os.path.exists(lotus_cache):
         print(
             f"Skipping the any-organism LOTUS data: no mapping cache at "
-            f"{lotus_cache}. Mapping all of LOTUS takes about 2-3 hours; run "
-            f"with lotus_mapping=True (command line: --lotus-mapping) to do it.",
+            f"{lotus_cache}, and lotus_mapping=False (command line: "
+            f"--no-lotus-mapping). Run without it to map all of LOTUS (about "
+            f"2-3 hours, once).",
         )
     elif lotus_all:
         from chebin.preparing_data.lotus.update import update_lotus
@@ -820,10 +821,12 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--lotus-mapping",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=True,
         help=(
             "Map all of LOTUS if there is no mapping cache yet (about 2-3 "
-            "hours, once); without it the LOTUS step is then skipped"
+            "hours, once); with --no-lotus-mapping the LOTUS step is then "
+            "skipped"
         ),
     )
     args = parser.parse_args()

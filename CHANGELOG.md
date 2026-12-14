@@ -8,6 +8,14 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `create_all_files` and `create_all_files_with_backup` now map all of LOTUS
+  when there is no mapping cache yet (about 2-3 hours, once), so the "any
+  organism" backgrounds are available after a plain run. Before, this needed
+  `lotus_mapping=True` (`--lotus-mapping`). Opt out with `lotus_mapping=False`
+  (`--no-lotus-mapping`).
+
 ## [1.2.0] - 2026-12-04
 
 ### Added
