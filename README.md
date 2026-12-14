@@ -106,9 +106,9 @@ create_all_files(data_folder="data", lotus_mapping=False)
 ```
 
 The LOTUS step is then skipped with a message and the other backgrounds are
-built as usual. Once the mapping exists
-(`data/lotus/structure_to_chebi.tsv`), every later run updates it in a few
-minutes, with or without the option (`lotus_all=False` skips that update too).
+built as usual. Once the mapping exists (`data/lotus/structure_to_chebi.tsv`),
+every later run updates it in a few minutes, with or without the option
+(`lotus_all=False` skips that update too).
 
 Note that chebin looks for the data folder at
 `<current working directory>/data`, so run your analyses from the folder you
@@ -167,9 +167,9 @@ Four independent choices combine to give the full name:
 
   A LOTUS taxon covers the natural products LOTUS reports for it and all taxa
   below it; it can be chosen when its background has at least 100 leaves. It
-  needs the LOTUS files in `data/lotus/`, which
-  `create_all_files()` builds the first time (2--3 hours, see
-  [Step 1](#step-1-generate-the-data-files-required-first) and
+  needs the LOTUS files in `data/lotus/`, which `create_all_files()` builds the
+  first time (2--3 hours, see [Step
+  1](#step-1-generate-the-data-files-required-first) and
   [DATA_WORKFLOW.md](DATA_WORKFLOW.md)). The background is built on first use
   and saved in `data/lotus/backgrounds/`.
 
@@ -632,9 +632,9 @@ follows:
    then by HMDB ID (Recon3D stores HMDB IDs in an older 5-digit format, which
    was zero-padded to UniChem's expected 7-digit format before lookup). Any
    ChEBI IDs found this way were resolved to leaves using rules 1--2 above.
-4. Most of Recon3D's compounds in BiGG carry no ChEBI ID, InChIKey or HMDB ID
-   at all, only their BiGG ID. A compound still without leaves was therefore
-   looked up in [MetaNetX](https://www.metanetx.org/)'s cross-reference table
+4. Most of Recon3D's compounds in BiGG carry no ChEBI ID, InChIKey or HMDB ID at
+   all, only their BiGG ID. A compound still without leaves was therefore looked
+   up in [MetaNetX](https://www.metanetx.org/)'s cross-reference table
    (`chem_xref.tsv`), by its BiGG ID and by any MetaNetX ID in its annotation;
    the primary ChEBI IDs MetaNetX links to it were resolved with rules 1--2.
 
@@ -672,9 +672,8 @@ about a second each, so the website builds a long list in the background and
 starts the analysis when it is done. The results page lists the entries that add
 no leaves (and why), and has a link to download the background: upload that
 `.json` file on the start page to use the same background again without
-rebuilding it. If study-set
-leaves are not in your background, they are added to it when "expand" is ticked
-(the default), and the results page warns about it.
+rebuilding it. If study-set leaves are not in your background, they are added to
+it when "expand" is ticked (the default), and the results page warns about it.
 
 **Counting leaves or your entries.** With your own background you can choose
 what the Fisher test counts. *Leaves* is the standard, as for every other

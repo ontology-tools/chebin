@@ -111,7 +111,9 @@ def summarise(results: dict, min_hits: int = 2) -> dict:
         row[f"{h}_sig"] = len(sig)
         row[f"{h}_min_q"] = min((v["p_value_corrected"] for v in r), default=1.0)
         row[f"{h}_sig_names"] = "; ".join(v["name"] for v in sig[:10])
-        row[f"{h}_sig_single_hit"] = sum(1 for v in sig if v["n_ss_annotated"] < min_hits)
+        row[f"{h}_sig_single_hit"] = sum(
+            1 for v in sig if v["n_ss_annotated"] < min_hits
+        )
         kept = [v for v in r if v["n_ss_annotated"] >= min_hits]
         q = bh([v["p_value"] for v in kept])
         row[f"{h}_tests_min{min_hits}"] = len(kept)
@@ -146,7 +148,15 @@ def main() -> None:
     fields += [
         f"{h}_{k}"
         for h in ("structure", "role")
-        for k in ("tests", "sig", "min_q", "sig_names", "sig_single_hit", "tests_min2", "sig_min2")
+        for k in (
+            "tests",
+            "sig",
+            "min_q",
+            "sig_names",
+            "sig_single_hit",
+            "tests_min2",
+            "sig_min2",
+        )
     ]
     with open(out_csv, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields)
@@ -162,7 +172,13 @@ def main() -> None:
             study_set = random.Random(seed).sample(pool, size)
             t = time.time()
             row = summarise(run_once(a.scenario, a.human, study_set))
-            row.update(scenario=tag, size=size, run=i, seed=seed, seconds=round(time.time() - t, 1))
+            row.update(
+                scenario=tag,
+                size=size,
+                run=i,
+                seed=seed,
+                seconds=round(time.time() - t, 1),
+            )
             w.writerow(row)
             f.flush()
             print(
